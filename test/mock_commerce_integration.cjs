@@ -210,3 +210,53 @@ test('A previous catalog gets the new inventory without resetting existing stock
   const ingredient = await api.request('/api/buyer/nguyen-lieu/NLX-dau-hu-non');
   assert.equal(ingredient.sellers.data.length, 1);
 });
+
+test('New recipes and ingredients have local photos, including the supplier offer and cart', async t => {
+  const api = await fixture(t);
+  async function list(route) {
+    const first = await api.request(route + '?limit=100&page=1');
+    return [...first.data, ...await Promise.all(
+      Array.from({ length: Math.ceil(first.meta.total / 100) - 1 }, (_, i) =>
+        api.request(route + '?limit=100&page=' + (i + 2)).then(page => page.data)),
+    ).then(pages => pages.flat())];
+  }
+
+  const [dishes, ingredients] = await Promise.all([list('/api/buyer/mon-an'), list('/api/buyer/nguyen-lieu')]);
+  const urls = new Set([...dishes, ...ingredients].map(item => item.hinh_anh));
+  assert.ok(urls.size > 80);
+  for (const source of urls) {
+    const local = new URL(source);
+    assert.ok(local.pathname.startsWith('/demo-images/'));
+    local.hostname = '127.0.0.1';
+    const response = await fetch(local);
+    assert.equal(response.status, 200, source);
+    assert.match(response.headers.get('content-type'), /^image\//, source);
+    assert.ok((await response.arrayBuffer()).byteLength > 100);
+  }
+
+  const recipe = (await api.request('/api/buyer/mon-an/MAX-pho-ga')).detail;
+  assert.match(recipe.hinh_anh, /food-01\.jpg$/);
+  const noodles = recipe.nguyen_lieu.find(item => item.ma_nguyen_lieu === 'NLX-pho');
+  assert.match(noodles.hinh_anh, /pantry-02\.jpg$/);
+  const supplier = noodles.gian_hang[0];
+  assert.equal(supplier.hinh_anh, noodles.hinh_anh);
+  await api.request('/api/buyer/cart/items', {
+    token: api.buyer, method: 'POST', body: {
+      ingredient_id: 'NLX-pho', stall_id: supplier.ma_gian_hang, cart_quantity: 1,
+    },
+  });
+  assert.equal((await api.cart()).items[0].hinh_anh, noodles.hinh_anh);
+
+  await api.stop();
+  const previousState = JSON.parse(await fs.readFile(api.state, 'utf8'));
+  previousState.catalogRevision = 2;
+  previousState.ingredients.find(item => item.ma_nguyen_lieu === 'NLX-pho').hinh_anh = '';
+  previousState.stallIngredients[supplier.ma_gian_hang].find(item => item.ma_nguyen_lieu === 'NLX-pho').hinh_anh = '';
+  previousState.cart[0].hinh_anh = '';
+  await fs.writeFile(api.state, JSON.stringify(previousState));
+  await api.start();
+  assert.equal((await api.cart()).items[0].hinh_anh, noodles.hinh_anh);
+  const restored = await api.request('/api/buyer/nguyen-lieu/NLX-pho');
+  assert.equal(restored.detail.hinh_anh_moi_nhat, noodles.hinh_anh);
+  assert.equal(restored.sellers.data[0].hinh_anh, noodles.hinh_anh);
+});

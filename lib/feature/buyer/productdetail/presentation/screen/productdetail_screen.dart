@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../../core/widgets/buyer_catalog_style.dart';
 import '../../../../../core/widgets/buyer_loading.dart';
 import '../cubit/productdetail_cubit.dart';
 import '../cubit/productdetail_state.dart';
@@ -97,6 +98,7 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
         children: [
           const SizedBox(height: 86),
           _buildProductImage(state),
+          CatalogGroupPhotoCaption(state.productImage),
           _buildProductTitle(state),
           const SizedBox(height: 10),
           const Divider(height: 2, thickness: 2, color: Color(0xFFD9D9D9)),

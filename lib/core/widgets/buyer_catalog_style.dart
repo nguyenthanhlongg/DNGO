@@ -93,3 +93,24 @@ class CatalogPhoto extends StatelessWidget {
           );
   }
 }
+
+class CatalogGroupPhotoCaption extends StatelessWidget {
+  const CatalogGroupPhotoCaption(this.source, {super.key});
+
+  final String source;
+
+  @override
+  Widget build(BuildContext context) {
+    final file = Uri.tryParse(source)?.pathSegments.lastOrNull ?? '';
+    if (!file.startsWith('group-') || !file.endsWith('.jpg')) {
+      return const SizedBox.shrink();
+    }
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Text(
+        'Ảnh minh họa theo nhóm',
+        style: TextStyle(color: catalogMuted, fontSize: 12),
+      ),
+    );
+  }
+}

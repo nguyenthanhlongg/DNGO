@@ -1,7 +1,8 @@
 const { pantry } = require('./mock_pantry');
 const { recipes } = require('./mock_recipes');
+const { recipePhoto, ingredientPhoto, categoryPhoto } = require('./mock_catalog_images');
 
-const catalogRevision = 2;
+const catalogRevision = 3;
 const addedIngredientIds = new Set(pantry.map(item => item.id));
 
 const extraIngredients = [
@@ -121,7 +122,7 @@ function expandCatalog({ ingredients, categories, stalls, stallIngredients, ingr
       ma_gian_hang: stallId, stall_id: stallId, ma_nhom_nguyen_lieu: categoryId,
       category_id: categoryId, ten_nhom_nguyen_lieu: category.category_name,
       so_gian_hang: 1, gia_goc: price, gia_cuoi: String(price),
-      ngay_cap_nhat: '2026-10-24', hinh_anh: image ? ingredientImage(image) : '',
+      ngay_cap_nhat: '2026-10-24', hinh_anh: image ? ingredientImage(image) : photo(ingredientPhoto(id, categoryId)),
     });
   }
 
@@ -151,19 +152,22 @@ function expandCatalog({ ingredients, categories, stalls, stallIngredients, ingr
   for (const category of categories) {
     const stock = ingredients.filter(item => item.category_id === category.category_id);
     category.so_nguyen_lieu = stock.length;
-    if (stock.length) category.hinh_anh = stock[0].hinh_anh;
+    category.hinh_anh = photo(categoryPhoto(category.category_id));
   }
 
   const existingPhotos = { MA01: 1, MA02: 2, MA03: 3 };
+  const formerExternalPhotos = { MA04: 'DM06', MA05: 'DM04', MA18: 'DM05' };
   for (const dish of dishes) {
     const index = existingPhotos[dish.ma_mon_an];
+    const group = formerExternalPhotos[dish.ma_mon_an];
     if (index) dish.hinh_anh = dishImage(index);
+    if (group) dish.hinh_anh = photo(categoryPhoto(group));
   }
 
   for (const item of [...extraDishes, ...recipes]) {
     const category = dishCategories.find(entry => entry.ma_danh_muc_mon_an === item.category);
     dishes.push({
-      ma_mon_an: item.id, ten_mon_an: item.name, hinh_anh: item.photo ? dishImage(item.photo) : '',
+      ma_mon_an: item.id, ten_mon_an: item.name, hinh_anh: item.photo ? dishImage(item.photo) : photo(recipePhoto(item.id, item.category)),
       mo_ta: item.description || '', cach_thuc_hien: item.directions,
       danh_muc: [{
         ma_danh_muc_mon_an: item.category, ten_danh_muc_mon_an: category.ten_danh_muc_mon_an,
@@ -192,7 +196,7 @@ function expandCatalog({ ingredients, categories, stalls, stallIngredients, ingr
   for (const category of dishCategories) {
     const list = dishes.filter(dish => dish.danh_muc.some(item => item.ma_danh_muc_mon_an === category.ma_danh_muc_mon_an));
     category.so_mon_an = list.length;
-    if (list.length) category.hinh_anh = list[0].hinh_anh;
+    category.hinh_anh = photo(categoryPhoto(category.ma_danh_muc_mon_an));
   }
 }
 

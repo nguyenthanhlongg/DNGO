@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../../../../../core/widgets/buyer_catalog_style.dart';
 import '../cubit/ingredient_detail_cubit.dart';
 import '../cubit/ingredient_detail_state.dart';
 import '../../../../../../core/config/app_config.dart';
@@ -92,6 +93,7 @@ class _IngredientDetailView extends StatelessWidget {
         children: [
           const SizedBox(height: 82),
           _buildProductImage(state),
+          CatalogGroupPhotoCaption(state.ingredientImage),
           _buildProductInfo(state),
           const Divider(height: 2, thickness: 2, color: Color(0xFFD9D9D9)),
           

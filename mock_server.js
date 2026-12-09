@@ -459,6 +459,28 @@ const pantryOffers = Object.fromEntries(Object.entries(stallIngredients).map(([i
   id, rows.filter(item => addedIngredientIds.has(item.ma_nguyen_lieu)),
 ]));
 
+const pantryPhotos = new Map(pantrySeed.map(item => [item.ma_nguyen_lieu, item.hinh_anh]));
+
+function fillExistingCatalogPhotos() {
+  for (const item of ingredients) {
+    if ((!item.hinh_anh || String(item.hinh_anh).endsWith('/group-NaN.jpg')) && pantryPhotos.has(item.ma_nguyen_lieu)) {
+      item.hinh_anh = pantryPhotos.get(item.ma_nguyen_lieu);
+    }
+  }
+  for (const offers of Object.values(stallIngredients)) {
+    for (const item of offers) {
+      if ((!item.hinh_anh || String(item.hinh_anh).endsWith('/group-NaN.jpg')) && pantryPhotos.has(item.ma_nguyen_lieu)) {
+        item.hinh_anh = pantryPhotos.get(item.ma_nguyen_lieu);
+      }
+    }
+  }
+  for (const item of cartItems) {
+    if ((!item.hinh_anh || String(item.hinh_anh).endsWith('/group-NaN.jpg')) && pantryPhotos.has(item.ingredient_id)) {
+      item.hinh_anh = pantryPhotos.get(item.ingredient_id);
+    }
+  }
+}
+
 function commerceSnapshot() {
   return { orders, cart: cartItems, orderIdCounter, ingredients, stallIngredients, catalogRevision, shipper: shipper.commerceSnapshot() };
 }
@@ -473,7 +495,7 @@ function restoreCommerce(data) {
     for (const id of Object.keys(stallIngredients)) delete stallIngredients[id];
     Object.assign(stallIngredients, data.stallIngredients);
   }
-  if ((data.catalogRevision ?? 1) < catalogRevision) {
+  if ((data.catalogRevision ?? 1) < 2) {
     const ids = new Set(ingredients.map(item => item.ma_nguyen_lieu));
     ingredients.push(...structuredClone(pantrySeed.filter(item => !ids.has(item.ma_nguyen_lieu))));
     for (const [id, seeded] of Object.entries(pantryOffers)) {
@@ -487,6 +509,7 @@ function restoreCommerce(data) {
 
 const commerce = createCommerceStore(stateFile, commerceSnapshot, restoreCommerce);
 commerce.load();
+fillExistingCatalogPhotos();
 for (const category of categories) {
   category.so_nguyen_lieu = ingredients.filter(item => item.category_id === category.category_id).length;
 }
@@ -591,10 +614,10 @@ const server = http.createServer((req, res) => {
   if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
   const q = parsedUrl.query;
 
-  const catalogImage = pathname.match(/^\/demo-images\/((?:dish|ingredient)-\d{2}\.webp|shop_(?:header_banner|seller_[12])\.png|bun-bo-hue\.png)$/);
+  const catalogImage = pathname.match(/^\/demo-images\/((?:dish|ingredient)-\d{2}\.webp|(?:food|pantry|group)-\d{2}\.jpg|shop_(?:header_banner|seller_[12])\.png|bun-bo-hue\.png)$/);
   if (catalogImage && req.method === 'GET') {
     const file = catalogImage[1];
-    const asset = file.endsWith('.webp') ? `catalog/${file}`
+    const asset = /\.(webp|jpg)$/.test(file) ? `catalog/${file}`
       : file === 'bun-bo-hue.png' ? 'product_bun_bo_hue.png' : file;
     fs.readFile(path.join(__dirname, 'assets/img', asset), (error, image) => {
       if (error) {
@@ -602,13 +625,17 @@ const server = http.createServer((req, res) => {
         return;
       }
       res.writeHead(200, {
-        'Content-Type': file.endsWith('.webp') ? 'image/webp' : 'image/png',
+        'Content-Type': file.endsWith('.webp') ? 'image/webp' : file.endsWith('.jpg') ? 'image/jpeg' : 'image/png',
         'Access-Control-Allow-Origin': '*',
         'Cache-Control': 'public, max-age=3600',
       });
       res.end(image);
     });
     return;
+  }
+
+  if (pathname.startsWith('/demo-images/')) {
+    return sendJson(res, 404, { success: false, message: 'Không tìm thấy ảnh' });
   }
 
   console.log(`[${new Date().toLocaleTimeString()}] ${req.method} ${pathname}`);
