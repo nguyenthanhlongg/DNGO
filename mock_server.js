@@ -614,7 +614,7 @@ const server = http.createServer((req, res) => {
   if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
   const q = parsedUrl.query;
 
-  const catalogImage = pathname.match(/^\/demo-images\/((?:dish|ingredient)-\d{2}\.webp|(?:food|pantry|group)-\d{2}\.jpg|shop_(?:header_banner|seller_[12])\.png|bun-bo-hue\.png)$/);
+  const catalogImage = pathname.match(/^\/demo-images\/((?:dish|ingredient)-\d{2}\.webp|(?:food|pantry|group)-\d{2}\.jpg|recipe-[a-z0-9]+(?:-[a-z0-9]+)*\.jpg|shop_(?:header_banner|seller_[12])\.png|bun-bo-hue\.png)$/);
   if (catalogImage && req.method === 'GET') {
     const file = catalogImage[1];
     const asset = /\.(webp|jpg)$/.test(file) ? `catalog/${file}`

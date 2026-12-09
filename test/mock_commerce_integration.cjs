@@ -222,6 +222,9 @@ test('New recipes and ingredients have local photos, including the supplier offe
   }
 
   const [dishes, ingredients] = await Promise.all([list('/api/buyer/mon-an'), list('/api/buyer/nguyen-lieu')]);
+  const recipePhotos = new Set(dishes.map(item => item.hinh_anh));
+  assert.equal(recipePhotos.size, dishes.length, 'Each recipe has its own photo');
+  assert.ok([...recipePhotos].every(source => !source.includes('/group-')));
   const urls = new Set([...dishes, ...ingredients].map(item => item.hinh_anh));
   assert.ok(urls.size > 80);
   for (const source of urls) {

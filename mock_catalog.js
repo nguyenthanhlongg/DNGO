@@ -156,12 +156,12 @@ function expandCatalog({ ingredients, categories, stalls, stallIngredients, ingr
   }
 
   const existingPhotos = { MA01: 1, MA02: 2, MA03: 3 };
-  const formerExternalPhotos = { MA04: 'DM06', MA05: 'DM04', MA18: 'DM05' };
+  const updatedRecipePhotos = { MA01: 'DM01', MA04: 'DM06', MA05: 'DM04', MA18: 'DM05' };
   for (const dish of dishes) {
     const index = existingPhotos[dish.ma_mon_an];
-    const group = formerExternalPhotos[dish.ma_mon_an];
+    const group = updatedRecipePhotos[dish.ma_mon_an];
     if (index) dish.hinh_anh = dishImage(index);
-    if (group) dish.hinh_anh = photo(categoryPhoto(group));
+    if (group) dish.hinh_anh = photo(recipePhoto(dish.ma_mon_an, group));
   }
 
   for (const item of [...extraDishes, ...recipes]) {

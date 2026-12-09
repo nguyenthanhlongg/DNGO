@@ -1,3 +1,6 @@
+const { existsSync } = require('node:fs');
+const path = require('node:path');
+
 // Contact-sheet tiles in row-major order. Items without dedicated photos
 // use the assortment for their category.
 const food = [
@@ -37,7 +40,12 @@ function categoryPhoto(category) {
 }
 
 function recipePhoto(id, category) {
-  return foodTiles.get(id.slice(4)) || categoryPhoto(category);
+  const slug = id.startsWith('MAX-') ? id.slice(4) : id.toLowerCase();
+  const dedicated = foodTiles.get(slug);
+  if (dedicated) return dedicated;
+  const namedFile = `recipe-${slug}.jpg`;
+  if (existsSync(path.join(__dirname, 'assets/img/catalog', namedFile))) return namedFile;
+  return categoryPhoto(category);
 }
 
 function ingredientPhoto(id, category) {
