@@ -49,7 +49,9 @@ function recipePhoto(id, category) {
 }
 
 function ingredientPhoto(id, category) {
-  const key = id.slice(4);
+  const key = id.startsWith('NLX-') ? id.slice(4) : id.toLowerCase();
+  const namedFile = `grocery-${key}.jpg`;
+  if (existsSync(path.join(__dirname, 'assets/img/catalog', namedFile))) return namedFile;
   return pantryTiles.get(key) || categoryPhoto(category);
 }
 

@@ -2,7 +2,7 @@ const { pantry } = require('./mock_pantry');
 const { recipes } = require('./mock_recipes');
 const { recipePhoto, ingredientPhoto, categoryPhoto } = require('./mock_catalog_images');
 
-const catalogRevision = 3;
+const catalogRevision = 4;
 const addedIngredientIds = new Set(pantry.map(item => item.id));
 
 const extraIngredients = [
@@ -95,7 +95,10 @@ function expandCatalog({ ingredients, categories, stalls, stallIngredients, ingr
   const ingredientPhotos = [1, 2, 5, 6, 9, 10, 13, 16];
   const ingredientImage = index => photo(`ingredient-${String(index).padStart(2, '0')}.webp`);
   const dishImage = index => photo(`dish-${String(index).padStart(2, '0')}.webp`);
-  ingredients.forEach((item, index) => { item.hinh_anh = ingredientImage(ingredientPhotos[index]); });
+  ingredients.forEach((item, index) => {
+    const named = ingredientPhoto(item.ma_nguyen_lieu, item.category_id);
+    item.hinh_anh = named.startsWith('grocery-') ? photo(named) : ingredientImage(ingredientPhotos[index]);
+  });
 
   ['shop_header_banner.png', 'shop_seller_1.png', 'shop_seller_2.png'].forEach((file, index) => {
     stalls[index].hinh_anh = photo(file);

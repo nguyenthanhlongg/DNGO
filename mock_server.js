@@ -459,24 +459,34 @@ const pantryOffers = Object.fromEntries(Object.entries(stallIngredients).map(([i
   id, rows.filter(item => addedIngredientIds.has(item.ma_nguyen_lieu)),
 ]));
 
-const pantryPhotos = new Map(pantrySeed.map(item => [item.ma_nguyen_lieu, item.hinh_anh]));
+const catalogPhotos = new Map(ingredients.map(item => [item.ma_nguyen_lieu, item.hinh_anh]));
+const replacedIngredientPhotos = {
+  NL05: 'ingredient-09.webp',
+  'NLX-muc-la': 'pantry-15.jpg',
+  'NLX-bo-than': 'pantry-07.jpg',
+};
 
-function fillExistingCatalogPhotos() {
-  for (const item of ingredients) {
-    if ((!item.hinh_anh || String(item.hinh_anh).endsWith('/group-NaN.jpg')) && pantryPhotos.has(item.ma_nguyen_lieu)) {
-      item.hinh_anh = pantryPhotos.get(item.ma_nguyen_lieu);
+function refreshSavedIngredientPhotos() {
+  function refresh(item) {
+    const id = item.ma_nguyen_lieu ?? item.ingredient_id;
+    const current = item.hinh_anh;
+    const seed = catalogPhotos.get(id);
+    if (!seed) return;
+    const previousFile = typeof current === 'string'
+      ? /\/demo-images\/([^/?#]+)(?:[?#].*)?$/.exec(current)?.[1]
+      : null;
+    if (!current || previousFile?.startsWith('group-') ||
+        (previousFile && previousFile === replacedIngredientPhotos[id])) {
+      item.hinh_anh = seed;
     }
   }
-  for (const offers of Object.values(stallIngredients)) {
-    for (const item of offers) {
-      if ((!item.hinh_anh || String(item.hinh_anh).endsWith('/group-NaN.jpg')) && pantryPhotos.has(item.ma_nguyen_lieu)) {
-        item.hinh_anh = pantryPhotos.get(item.ma_nguyen_lieu);
-      }
-    }
-  }
-  for (const item of cartItems) {
-    if ((!item.hinh_anh || String(item.hinh_anh).endsWith('/group-NaN.jpg')) && pantryPhotos.has(item.ingredient_id)) {
-      item.hinh_anh = pantryPhotos.get(item.ingredient_id);
+
+  ingredients.forEach(refresh);
+  Object.values(stallIngredients).forEach(offers => offers.forEach(refresh));
+  cartItems.forEach(refresh);
+  for (const order of orders) {
+    for (const rows of [order.nguyen_lieu, order.chi_tiet_don_hang, order.items]) {
+      if (Array.isArray(rows)) rows.forEach(refresh);
     }
   }
 }
@@ -509,7 +519,7 @@ function restoreCommerce(data) {
 
 const commerce = createCommerceStore(stateFile, commerceSnapshot, restoreCommerce);
 commerce.load();
-fillExistingCatalogPhotos();
+refreshSavedIngredientPhotos();
 for (const category of categories) {
   category.so_nguyen_lieu = ingredients.filter(item => item.category_id === category.category_id).length;
 }
@@ -614,7 +624,7 @@ const server = http.createServer((req, res) => {
   if (pathname.length > 1 && pathname.endsWith('/')) pathname = pathname.slice(0, -1);
   const q = parsedUrl.query;
 
-  const catalogImage = pathname.match(/^\/demo-images\/((?:dish|ingredient)-\d{2}\.webp|(?:food|pantry|group)-\d{2}\.jpg|recipe-[a-z0-9]+(?:-[a-z0-9]+)*\.jpg|shop_(?:header_banner|seller_[12])\.png|bun-bo-hue\.png)$/);
+  const catalogImage = pathname.match(/^\/demo-images\/((?:dish|ingredient)-\d{2}\.webp|(?:food|pantry|group)-\d{2}\.jpg|(?:recipe|grocery)-[a-z0-9]+(?:-[a-z0-9]+)*\.jpg|shop_(?:header_banner|seller_[12])\.png|bun-bo-hue\.png)$/);
   if (catalogImage && req.method === 'GET') {
     const file = catalogImage[1];
     const asset = /\.(webp|jpg)$/.test(file) ? `catalog/${file}`

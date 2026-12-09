@@ -225,7 +225,10 @@ test('New recipes and ingredients have local photos, including the supplier offe
   const recipePhotos = new Set(dishes.map(item => item.hinh_anh));
   assert.equal(recipePhotos.size, dishes.length, 'Each recipe has its own photo');
   assert.ok([...recipePhotos].every(source => !source.includes('/group-')));
-  const urls = new Set([...dishes, ...ingredients].map(item => item.hinh_anh));
+  const ingredientPhotos = new Set(ingredients.map(item => item.hinh_anh));
+  assert.equal(ingredientPhotos.size, ingredients.length, 'Each ingredient has its own photo');
+  assert.ok([...ingredientPhotos].every(source => !source.includes('/group-')));
+  const urls = new Set([...recipePhotos, ...ingredientPhotos]);
   assert.ok(urls.size > 80);
   for (const source of urls) {
     const local = new URL(source);
@@ -250,16 +253,32 @@ test('New recipes and ingredients have local photos, including the supplier offe
   });
   assert.equal((await api.cart()).items[0].hinh_anh, noodles.hinh_anh);
 
+  const tofu = await api.request('/api/buyer/nguyen-lieu/NLX-dau-hu-non');
+  const tofuPhoto = tofu.detail.hinh_anh_moi_nhat;
+  assert.match(tofuPhoto, /grocery-dau-hu-non\.jpg$/);
+  await api.request('/api/buyer/cart/items', {
+    token: api.buyer, method: 'POST', body: {
+      ingredient_id: 'NLX-dau-hu-non', stall_id: tofu.sellers.data[0].ma_gian_hang, cart_quantity: 1,
+    },
+  });
+
   await api.stop();
   const previousState = JSON.parse(await fs.readFile(api.state, 'utf8'));
-  previousState.catalogRevision = 2;
-  previousState.ingredients.find(item => item.ma_nguyen_lieu === 'NLX-pho').hinh_anh = '';
-  previousState.stallIngredients[supplier.ma_gian_hang].find(item => item.ma_nguyen_lieu === 'NLX-pho').hinh_anh = '';
-  previousState.cart[0].hinh_anh = '';
+  previousState.catalogRevision = 3;
+  const tofuGroupPhoto = new URL('group-10.jpg', tofuPhoto).href;
+  previousState.ingredients.find(item => item.ma_nguyen_lieu === 'NLX-dau-hu-non').hinh_anh = tofuGroupPhoto;
+  previousState.stallIngredients[tofu.sellers.data[0].ma_gian_hang]
+    .find(item => item.ma_nguyen_lieu === 'NLX-dau-hu-non').hinh_anh = tofuGroupPhoto;
+  previousState.cart.find(item => item.ingredient_id === 'NLX-dau-hu-non').hinh_anh = tofuGroupPhoto;
+  const customImage = 'https://example.invalid/seller-photo.jpg';
+  previousState.ingredients.find(item => item.ma_nguyen_lieu === 'NLX-pho').hinh_anh = customImage;
   await fs.writeFile(api.state, JSON.stringify(previousState));
   await api.start();
-  assert.equal((await api.cart()).items[0].hinh_anh, noodles.hinh_anh);
-  const restored = await api.request('/api/buyer/nguyen-lieu/NLX-pho');
-  assert.equal(restored.detail.hinh_anh_moi_nhat, noodles.hinh_anh);
-  assert.equal(restored.sellers.data[0].hinh_anh, noodles.hinh_anh);
+  const restoredCart = await api.cart();
+  assert.equal(restoredCart.items.find(item => item.ingredient_id === 'NLX-dau-hu-non').hinh_anh, tofuPhoto);
+  const restored = await api.request('/api/buyer/nguyen-lieu/NLX-dau-hu-non');
+  assert.equal(restored.detail.hinh_anh_moi_nhat, tofuPhoto);
+  assert.equal(restored.sellers.data[0].hinh_anh, tofuPhoto);
+  const custom = await api.request('/api/buyer/nguyen-lieu/NLX-pho');
+  assert.equal(custom.detail.hinh_anh_moi_nhat, customImage);
 });
