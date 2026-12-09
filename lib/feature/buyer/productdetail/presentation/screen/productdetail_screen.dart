@@ -175,56 +175,14 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
 }
 
 
-  Widget _buildProductImage(ProductDetailState state) {
-    // Kiểm tra xem productImage có phải URL không
-    final bool isUrl = state.productImage.startsWith('http://') || 
-                       state.productImage.startsWith('https://');
-    
-    if (isUrl) {
-      // Nếu là URL, dùng Image.network()
-      return Image.network(
-        state.productImage,
-        width: double.infinity,
-        height: 308,
-        fit: BoxFit.cover,
-        loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return Container(
-            width: double.infinity,
-            height: 308,
-            color: Colors.grey[200],
-            child: const Center(
-              child: BuyerLoading(),
-            ),
-          );
-        },
-        errorBuilder: (context, error, stackTrace) {
-          return Container(
-            width: double.infinity,
-            height: 308,
-            color: Colors.grey[300],
-            child: const Icon(Icons.image_not_supported, size: 80, color: Colors.grey),
-          );
-        },
-      );
-    } else {
-      // Nếu là asset, dùng Image.asset()
-      return Image.asset(
-        state.productImage.isNotEmpty ? state.productImage : 'assets/img/mon_an_icon.png',
-        width: double.infinity,
-        height: 308,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) {
-          return Container(
-            width: double.infinity,
-            height: 308,
-            color: Colors.grey[300],
-            child: const Icon(Icons.image_not_supported, size: 80, color: Colors.grey),
-          );
-        },
-      );
-    }
-  }
+  Widget _buildProductImage(ProductDetailState state) => AspectRatio(
+    aspectRatio: 1,
+    child: CatalogPhoto(
+      state.productImage,
+      placeholder: Icons.restaurant_outlined,
+      canExpand: true,
+    ),
+  );
 
   Widget _buildProductTitle(ProductDetailState state) {
     return Padding(

@@ -46,7 +46,7 @@ class ProductCard extends StatelessWidget {
                     imagePath,
                     width: double.infinity,
                     height: 100,
-                    fit: BoxFit.cover,
+                    fit: BoxFit.contain,
                     errorBuilder: (context, error, stackTrace) {
                       return Container(
                         width: double.infinity,

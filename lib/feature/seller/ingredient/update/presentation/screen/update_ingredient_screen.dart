@@ -1,3 +1,4 @@
+import '../../../../../../../core/widgets/buyer_catalog_style.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -344,22 +345,18 @@ class _UpdateIngredientViewState extends State<_UpdateIngredientView> {
                 ? FutureBuilder(
                     future: localFile.readAsBytes(),
                     builder: (context, snapshot) => snapshot.hasData
-                        ? Image.memory(snapshot.data!, fit: BoxFit.cover)
+                        ? CatalogPhoto.memory(
+                            snapshot.data!,
+                            placeholder: Icons.image_outlined,
+                            canExpand: true,
+                          )
                         : const Center(child: Icon(Icons.image_outlined)),
                   )
-                : (networkUrl != null && networkUrl.isNotEmpty)
-                    ? Image.network(
-                        networkUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => Container(
-                          color: Colors.grey[200],
-                          child: const Icon(Icons.image, color: Colors.grey),
-                        ),
-                      )
-                    : Container(
-                        color: Colors.grey[200],
-                        child: const Icon(Icons.image, color: Colors.grey),
-                      ),
+                : CatalogPhoto(
+                    networkUrl ?? '',
+                    placeholder: Icons.image_outlined,
+                    canExpand: true,
+                  ),
           ),
         ),
         if (onRemove != null)

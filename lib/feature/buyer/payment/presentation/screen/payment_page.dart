@@ -1785,7 +1785,7 @@ class _PaymentViewState extends State<PaymentView> with WidgetsBindingObserver {
         imagePath,
         width: 91,
         height: 91,
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
           final expectedBytes = loadingProgress.expectedTotalBytes;
@@ -1813,7 +1813,7 @@ class _PaymentViewState extends State<PaymentView> with WidgetsBindingObserver {
         imagePath,
         width: 91,
         height: 91,
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => placeholderWidget,
       );
     }

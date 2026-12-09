@@ -92,7 +92,7 @@ class SearchResultCard extends StatelessWidget {
               imageUrl!,
               width: 60,
               height: 60,
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) => _buildPlaceholder(),
               loadingBuilder: (context, child, loadingProgress) {
                 if (loadingProgress == null) return child;

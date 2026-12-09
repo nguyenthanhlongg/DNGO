@@ -236,7 +236,7 @@ class _SearchViewState extends State<_SearchView> {
           child: imageUrl != null && imageUrl.isNotEmpty
               ? Image.network(
                   imageUrl,
-                  fit: BoxFit.cover,
+                  fit: BoxFit.contain,
                   errorBuilder: (context, error, stackTrace) => Icon(icon, color: const Color(0xFF00B40F), size: 20),
                 )
               : Icon(icon, color: const Color(0xFF00B40F), size: 20),

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 const catalogCanvas = Color(0xFFF7F8F2);
@@ -68,30 +70,121 @@ class CatalogSearchButton extends StatelessWidget {
 }
 
 class CatalogPhoto extends StatelessWidget {
-  const CatalogPhoto(this.source, {super.key, required this.placeholder});
+  const CatalogPhoto(
+    this.source, {
+    super.key,
+    required this.placeholder,
+    this.canExpand = false,
+  }) : bytes = null;
+
+  const CatalogPhoto.memory(
+    Uint8List image, {
+    super.key,
+    required this.placeholder,
+    this.canExpand = false,
+  }) : source = '',
+       bytes = image;
 
   final String source;
+  final Uint8List? bytes;
   final IconData placeholder;
+  final bool canExpand;
 
   @override
   Widget build(BuildContext context) {
-    Widget fallback(BuildContext _) => ColoredBox(
+    final ImageProvider<Object>? provider = switch (bytes) {
+      final data? => MemoryImage(data),
+      null when source.isEmpty => null,
+      null when source.startsWith('assets/') => AssetImage(source),
+      null => NetworkImage(source),
+    };
+
+    Widget fallback() => ColoredBox(
       color: catalogMint,
       child: Center(child: Icon(placeholder, color: catalogGreen, size: 28)),
     );
-    if (source.isEmpty) return fallback(context);
-    return source.startsWith('assets/')
-        ? Image.asset(
-            source,
-            fit: BoxFit.cover,
-            errorBuilder: (context, _, _) => fallback(context),
-          )
-        : Image.network(
-            source,
-            fit: BoxFit.cover,
-            errorBuilder: (context, _, _) => fallback(context),
-          );
+
+    if (provider == null) return fallback();
+
+    final photo = ColoredBox(
+      color: const Color(0xFFF4F0E9),
+      child: Image(
+        image: provider,
+        width: double.infinity,
+        height: double.infinity,
+        fit: BoxFit.contain,
+        alignment: Alignment.center,
+        errorBuilder: (_, _, _) => fallback(),
+      ),
+    );
+    if (!canExpand) return photo;
+
+    void open() => _openPhoto(context, provider);
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        GestureDetector(
+          onTap: open,
+          excludeFromSemantics: true,
+          child: photo,
+        ),
+        Positioned(
+          right: 4,
+          bottom: 4,
+          child: IconButton.filledTonal(
+            onPressed: open,
+            tooltip: 'Xem ảnh toàn màn hình',
+            visualDensity: VisualDensity.compact,
+            iconSize: 18,
+            icon: const Icon(Icons.zoom_out_map),
+          ),
+        ),
+      ],
+    );
   }
+
+  Future<void> _openPhoto(
+    BuildContext context,
+    ImageProvider<Object> provider,
+  ) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => Dialog.fullscreen(
+      backgroundColor: const Color(0xFF141814),
+      child: SafeArea(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            InteractiveViewer(
+              maxScale: 5,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Image(
+                  image: provider,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Center(
+                    child: Text(
+                      'Không tải được ảnh',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
+              top: 10,
+              right: 10,
+              child: IconButton.filledTonal(
+                onPressed: () => Navigator.pop(dialogContext),
+                tooltip: 'Đóng ảnh',
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }
 
 class CatalogGroupPhotoCaption extends StatelessWidget {

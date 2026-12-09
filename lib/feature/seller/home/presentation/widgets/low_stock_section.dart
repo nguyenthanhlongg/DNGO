@@ -73,7 +73,7 @@ class LowStockSection extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               image: prod['hinh_anh'] != null ? DecorationImage(
                 image: NetworkImage(prod['hinh_anh']),
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
               ) : null,
             ),
             child: prod['hinh_anh'] == null ? const Icon(Icons.image_outlined, color: Colors.grey) : null,

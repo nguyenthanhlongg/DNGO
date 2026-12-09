@@ -55,7 +55,7 @@ class MenuDetailCard extends StatelessWidget {
                 monAn.hinhAnh,
                 width: double.infinity,
                 height: 100,
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) => Container(
                   height: 100,
                   color: Colors.grey[200],

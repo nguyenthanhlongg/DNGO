@@ -930,7 +930,7 @@ class _OrderDetailViewState extends State<OrderDetailView> {
                         item.nguyenLieu?.hinhAnh ?? item.gianHang!.hinhAnh!,
                         width: 56,
                         height: 56,
-                        fit: BoxFit.cover,
+                        fit: BoxFit.contain,
                         errorBuilder: (context, error, stackTrace) {
                           return Container(
                             width: 56,

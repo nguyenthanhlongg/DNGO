@@ -849,7 +849,7 @@ class _CartViewState extends State<CartView> {
         imagePath,
         width: 80,
         height: 80,
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
           return Container(
@@ -875,7 +875,7 @@ class _CartViewState extends State<CartView> {
         imagePath,
         width: 80,
         height: 80,
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         errorBuilder: (_, __, ___) => placeholderWidget,
       );
     }

@@ -173,51 +173,21 @@ class _IngredientDetailView extends StatelessWidget {
   }
 
   Widget _buildProductImage(IngredientDetailState state) {
-    final imagePath = state.ingredientImage;
-    // Đảm bảo imagePath là URL tuyệt đối nếu không bắt đầu bằng assets
-    String finalPath = imagePath;
-    if (imagePath.isNotEmpty && !imagePath.startsWith('http') && !imagePath.startsWith('assets')) {
-      finalPath = '${AppConfig.imageBaseUrl}${imagePath.startsWith('/') ? '' : '/'}$imagePath';
-    }
-
-    final isNetworkImage = finalPath.startsWith('http://') || finalPath.startsWith('https://');
-    
-    final placeholderWidget = Container(
-      color: Colors.grey[200],
-      child: const Icon(Icons.image, size: 80, color: Colors.grey),
-    );
-
-    return SizedBox(
-      height: 308,
-      width: double.infinity,
-      child: finalPath.isEmpty
-          ? placeholderWidget
-          : isNetworkImage
-              ? Image.network(
-                  finalPath,
-                  fit: BoxFit.cover,
-                  loadingBuilder: (context, child, loadingProgress) {
-                    if (loadingProgress == null) return child;
-                    return Container(
-                      color: Colors.grey[200],
-                      child: Center(
-                        child: CircularProgressIndicator(
-                          value: loadingProgress.expectedTotalBytes != null
-                              ? loadingProgress.cumulativeBytesLoaded / loadingProgress.expectedTotalBytes!
-                              : null,
-                          strokeWidth: 3,
-                          color: const Color(0xFF00B40F),
-                        ),
-                      ),
-                    );
-                  },
-                  errorBuilder: (_, __, ___) => placeholderWidget,
-                )
-              : Image.asset(
-                  finalPath,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => placeholderWidget,
-                ),
+    final image = state.ingredientImage;
+    final isRelative = image.isNotEmpty &&
+        !image.startsWith('http://') &&
+        !image.startsWith('https://') &&
+        !image.startsWith('assets/');
+    final source = isRelative
+        ? '${AppConfig.imageBaseUrl}${image.startsWith('/') ? '' : '/'}$image'
+        : image;
+    return AspectRatio(
+      aspectRatio: 1,
+      child: CatalogPhoto(
+        source,
+        placeholder: Icons.eco_outlined,
+        canExpand: true,
+      ),
     );
   }
 
@@ -402,14 +372,14 @@ class _IngredientDetailView extends StatelessWidget {
                           seller.imagePath!,
                           width: 80,
                           height: 80,
-                          fit: BoxFit.cover,
+                          fit: BoxFit.contain,
                           errorBuilder: (_, __, ___) => _buildImagePlaceholder(),
                         )
                       : Image.asset(
                           seller.imagePath!,
                           width: 80,
                           height: 80,
-                          fit: BoxFit.cover,
+                          fit: BoxFit.contain,
                           errorBuilder: (_, __, ___) => _buildImagePlaceholder(),
                         ))
                   : _buildImagePlaceholder(),

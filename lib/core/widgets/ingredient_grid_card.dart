@@ -75,7 +75,7 @@ class IngredientGridCard extends StatelessWidget {
                       imagePath!,
                       width: double.infinity,
                       height: double.infinity,
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain,
                       loadingBuilder: (context, child, loadingProgress) {
                         if (loadingProgress == null) return child;
                         return Container(
@@ -100,7 +100,7 @@ class IngredientGridCard extends StatelessWidget {
                       imagePath!,
                       width: double.infinity,
                       height: double.infinity,
-                      fit: BoxFit.cover,
+                      fit: BoxFit.contain,
                       errorBuilder: (context, error, stackTrace) {
                         return _buildPlaceholder();
                       },

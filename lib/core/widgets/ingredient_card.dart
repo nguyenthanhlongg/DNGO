@@ -133,7 +133,7 @@ class IngredientCard extends StatelessWidget {
               imagePath,
               width: 140,
               height: 140,
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               loadingBuilder: (context, child, loadingProgress) {
                 if (loadingProgress == null) return child;
                 return Container(
@@ -157,7 +157,7 @@ class IngredientCard extends StatelessWidget {
               imagePath,
               width: 140,
               height: 140,
-              fit: BoxFit.cover,
+              fit: BoxFit.contain,
               errorBuilder: (context, error, stackTrace) => placeholderWidget,
             ),
     );

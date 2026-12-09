@@ -143,7 +143,7 @@ class _MenuDetailView extends StatelessWidget {
           state.productImage,
           width: 370,
           height: 308,
-          fit: BoxFit.cover,
+          fit: BoxFit.contain,
           errorBuilder: (context, error, stackTrace) {
             return Container(
               width: 370,

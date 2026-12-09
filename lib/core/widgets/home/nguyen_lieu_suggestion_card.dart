@@ -55,7 +55,7 @@ class NguyenLieuSuggestionCard extends StatelessWidget {
                         nguyenLieu.hinhAnh!,
                         width: 160,
                         height: 100,
-                        fit: BoxFit.cover,
+                        fit: BoxFit.contain,
                         errorBuilder: (context, error, stackTrace) => const Center(
                           child: Icon(
                             Icons.shopping_basket,

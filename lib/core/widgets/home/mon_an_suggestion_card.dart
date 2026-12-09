@@ -40,7 +40,7 @@ class MonAnSuggestionCard extends StatelessWidget {
                 monAn.hinhAnh,
                 width: 120,
                 height: 80,
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) {
                   return Container(
                     width: 120,

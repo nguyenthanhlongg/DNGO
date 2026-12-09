@@ -222,7 +222,7 @@ class ProductListItem extends StatelessWidget {
         imagePath,
         width: 103,
         height: 103,
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         loadingBuilder: (context, child, loadingProgress) {
           if (loadingProgress == null) return child;
           return Container(
@@ -264,7 +264,7 @@ class ProductListItem extends StatelessWidget {
         imagePath,
         width: 103,
         height: 103,
-        fit: BoxFit.cover,
+        fit: BoxFit.contain,
         errorBuilder: (context, error, stackTrace) {
           return Container(
             width: 103,

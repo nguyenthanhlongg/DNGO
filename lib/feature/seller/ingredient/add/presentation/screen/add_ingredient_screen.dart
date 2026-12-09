@@ -1,3 +1,4 @@
+import '../../../../../../../core/widgets/buyer_catalog_style.dart';
 import '../../../../../../../core/widgets/seller_style.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -288,7 +289,11 @@ class _AddIngredientViewState extends State<_AddIngredientView> {
   Widget _preview(XFile image) => FutureBuilder(
     future: image.readAsBytes(),
     builder: (context, snapshot) => snapshot.hasData
-        ? Image.memory(snapshot.data!, width: double.infinity, height: double.infinity, fit: BoxFit.cover)
+        ? CatalogPhoto.memory(
+            snapshot.data!,
+            placeholder: Icons.image_outlined,
+            canExpand: true,
+          )
         : const Center(child: Icon(Icons.image_outlined)),
   );
 

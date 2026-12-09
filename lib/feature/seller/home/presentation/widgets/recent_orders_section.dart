@@ -71,7 +71,7 @@ class RecentOrdersSection extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
               image: order.chiTietDonHang.isNotEmpty && order.chiTietDonHang[0].hinhAnh != null ? DecorationImage(
                 image: NetworkImage(order.chiTietDonHang[0].hinhAnh!),
-                fit: BoxFit.cover,
+                fit: BoxFit.contain,
               ) : null,
             ),
             child: order.chiTietDonHang.isEmpty || order.chiTietDonHang[0].hinhAnh == null ? const Icon(Icons.shopping_bag_outlined, color: Colors.grey) : null,
