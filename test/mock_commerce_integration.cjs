@@ -282,3 +282,48 @@ test('New recipes and ingredients have local photos, including the supplier offe
   const custom = await api.request('/api/buyer/nguyen-lieu/NLX-pho');
   assert.equal(custom.detail.hinh_anh_moi_nhat, customImage);
 });
+
+test('Recipe details return cooking steps and measured ingredients for the selected dish and servings', async t => {
+  const api = await fixture(t);
+  const detail = async (id, servings) => (await api.request(
+    '/api/buyer/mon-an/' + id + (servings ? '?khau_phan=' + servings : ''),
+  )).detail;
+  const measure = (recipe, id) => recipe.nguyen_lieu.find(item => item.ma_nguyen_lieu === id);
+  const classics = Array.from({ length: 19 }, (_, i) => 'MA' + String(i + 1).padStart(2, '0'));
+  const expanded = require('../mock_recipes').recipes.map(recipe => recipe.id);
+  for (const id of [...classics, ...expanded]) {
+    const recipe = await detail(id);
+    assert.ok(recipe.cach_thuc_hien.length > 25, id);
+    if (classics.includes(id)) assert.ok(recipe.so_che && recipe.cach_dung, id);
+    const references = recipe.nguyen_lieu.map(item => item.ma_nguyen_lieu ?? item.ten_nguyen_lieu);
+    assert.equal(new Set(references).size, references.length, id);
+    for (const item of recipe.nguyen_lieu) {
+      assert.ok(item.so_luong > 0 && item.don_vi_goc && item.ten_nguyen_lieu, id);
+      if (item.ma_nguyen_lieu) {
+        assert.ok(item.hinh_anh && item.don_vi_ban && item.gian_hang.length > 0, item.ma_nguyen_lieu);
+      } else {
+        assert.deepEqual(item.gian_hang, [], item.ten_nguyen_lieu);
+      }
+    }
+  }
+
+  const [bun, bunForTwo, com, canh, ca, goi, bunDau] = await Promise.all([
+    detail('MA06'), detail('MA06', 2), detail('MA01'), detail('MA03'),
+    detail('MA05'), detail('MA18'), detail('MAX-bun-dau-mam-tom'),
+  ]);
+  assert.equal(bun.khau_phan_hien_tai, 4);
+  assert.equal(bunForTwo.khau_phan_hien_tai, 2);
+  assert.equal(measure(bun, 'NLX-bun').so_luong, 800);
+  assert.equal(measure(bunForTwo, 'NLX-bun').so_luong, 400);
+  assert.equal(measure(bunForTwo, 'NLX-mam-ruoc').dinh_luong, '17.5');
+  assert.equal(measure(bunForTwo, 'NLX-mam-ruoc').don_vi_goc, 'g');
+  assert.equal(measure(bunForTwo, 'NLX-mam-ruoc').don_vi_ban, 'Hũ');
+  assert.equal(bunForTwo.nguyen_lieu.find(item => item.ten_nguyen_lieu === 'Nước lọc').so_luong, 1250);
+  assert.ok(['NLX-xuong-bo', 'NLX-bo-bap', 'NLX-heo-chan', 'NLX-sa'].every(id => measure(bun, id)));
+  assert.ok(measure(com, 'NLX-heo-suon') && !measure(com, 'NL01'));
+  assert.ok(com.nguyen_lieu.some(item => item.ten_nguyen_lieu === 'Bì heo'));
+  assert.ok(measure(canh, 'NLX-ca-loc') && measure(canh, 'NLX-me'));
+  assert.ok(measure(ca, 'NLX-cam') && !measure(ca, 'NL07'));
+  assert.ok(measure(goi, 'NLX-xoai-xanh') && measure(goi, 'NLX-heo-bung'));
+  assert.ok(measure(bunDau, 'NLX-tac') && measure(bunDau, 'NLX-duong'));
+});

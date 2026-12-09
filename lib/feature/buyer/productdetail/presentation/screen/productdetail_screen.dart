@@ -41,8 +41,6 @@ class _ProductDetailView extends StatefulWidget {
 }
 
 class _ProductDetailViewState extends State<_ProductDetailView> {
-  bool _isExpanded = false;
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -117,9 +115,10 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
             ),
           _buildText(state),
           _buildProductInfo(context, state),
-          _buildExpandButton(),
-          _buildRelatedProductsTitle(context),
-          _buildRelatedProducts(context),
+          if (state.shoppingIngredients.isNotEmpty) ...[
+            _buildRelatedProductsTitle(context, state),
+            _buildRelatedProducts(context, state),
+          ],
         ],
       ),
     );
@@ -230,12 +229,15 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
           if (state.calories != null)
             _buildInfoRow('Calories', '${state.calories} Cal'),
           
+          if (state.servingError)
+            const Text('Chưa thể cập nhật khẩu phần. Vui lòng thử lại.',
+                style: TextStyle(color: Color(0xFFB3261E))),
           const SizedBox(height: 12),
           
           // Nguyên liệu (luôn hiển thị)
           if (state.nguyenLieu != null && state.nguyenLieu!.isNotEmpty) ...[
             const Text(
-              'Nguyên liệu:',
+              'Định lượng nguyên liệu',
               style: TextStyle(
                 fontFamily: 'Inter',
                 fontSize: 15,
@@ -246,7 +248,9 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
             const SizedBox(height: 8),
             ...state.nguyenLieu!.map((nl) {
               return IngredientListItem(
-                tenNguyenLieu: nl.ten,
+                tenNguyenLieu: nl.isShoppingIngredient
+                    ? nl.ten
+                    : '${nl.ten} (tự chuẩn bị)',
                 dinhLuong: nl.dinhLuong,
                 donViGoc: nl.donVi,
               );
@@ -254,135 +258,54 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
             const SizedBox(height: 12),
           ],
           
-          // Phần chi tiết (chỉ hiển thị khi mở rộng)
-          AnimatedCrossFade(
-            firstChild: const SizedBox.shrink(),
-            secondChild: _buildExpandedContent(state),
-            crossFadeState: _isExpanded 
-                ? CrossFadeState.showSecond 
-                : CrossFadeState.showFirst,
-            duration: const Duration(milliseconds: 300),
-          ),
+          _buildRecipeSection('Sơ chế', state.soChe),
+          _buildRecipeSection('Cách nấu', state.cachThucHien, numbered: true),
+          _buildRecipeSection('Cách dùng', state.cachDung),
         ],
       ),
     );
   }
-  
-  Widget _buildExpandedContent(ProductDetailState state) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Sơ chế
-        if (state.soChe != null && state.soChe!.isNotEmpty) ...[
-          const Text(
-            'Sơ chế:',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              height: 1.21,
-            ),
-          ),
+
+  Widget _buildRecipeSection(String title, String? content, {bool numbered = false}) {
+    if (content == null || content.trim().isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final steps = numbered
+        ? content.trim().split(content.contains('\n') ? RegExp(r'\n+') : RegExp(r'(?<=[.!?])\s+'))
+        : [content];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12, bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          Text(
-            state.soChe!,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              height: 1.33,
+          for (final (index, step) in steps.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (numbered)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text(
+                        '${index + 1}.',
+                        style: const TextStyle(
+                          color: Color(0xFF2F8000), fontWeight: FontWeight.w700, height: 1.5,
+                        ),
+                      ),
+                    ),
+                  Expanded(child: Text(step, style: const TextStyle(fontSize: 14, height: 1.5))),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 12),
         ],
-        
-        // Cách thực hiện
-        if (state.cachThucHien != null && state.cachThucHien!.isNotEmpty) ...[
-          const Text(
-            'Cách thực hiện:',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              height: 1.21,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            state.cachThucHien!,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              height: 1.33,
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        
-        // Cách dùng
-        if (state.cachDung != null && state.cachDung!.isNotEmpty) ...[
-          const Text(
-            'Cách dùng:',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              height: 1.21,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            state.cachDung!,
-            style: const TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 12,
-              fontWeight: FontWeight.w400,
-              height: 1.33,
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        
-        // Danh mục
-        if (state.danhMuc != null && state.danhMuc!.isNotEmpty) ...[
-          const Text(
-            'Danh mục:',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              height: 1.21,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: state.danhMuc!.map((dm) {
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFE8F5E9),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Text(
-                  dm.ten,
-                  style: const TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: Color(0xFF2F8000),
-                  ),
-                ),
-              );
-            }).toList(),
-          ),
-        ],
-      ],
+      ),
     );
   }
-  
+
   Widget _buildInfoRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -437,9 +360,9 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
             children: [
               // Nút giảm
               GestureDetector(
-                onTap: () {
-                  context.read<ProductDetailCubit>().decreaseKhauPhan();
-                },
+                onTap: state.isUpdatingServings || state.currentKhauPhan <= 1
+                    ? null
+                    : () => context.read<ProductDetailCubit>().changeServings(-1),
                 child: Container(
                   width: 28,
                   height: 28,
@@ -463,7 +386,7 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
               SizedBox(
                 width: 40,
                 child: Text(
-                  '${state.currentKhauPhan}',
+                  state.isUpdatingServings ? '…' : '${state.currentKhauPhan}',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'Inter',
@@ -476,14 +399,16 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
               const SizedBox(width: 12),
               // Nút tăng
               GestureDetector(
-                onTap: () {
-                  context.read<ProductDetailCubit>().increaseKhauPhan();
-                },
+                onTap: state.isUpdatingServings || state.currentKhauPhan >= 50
+                    ? null
+                    : () => context.read<ProductDetailCubit>().changeServings(1),
                 child: Container(
                   width: 28,
                   height: 28,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF2F8000),
+                    color: state.currentKhauPhan < 50
+                        ? const Color(0xFF2F8000)
+                        : Colors.grey[300],
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: const Icon(
@@ -510,91 +435,33 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
     );
   }
 
-  Widget _buildExpandButton() {
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _isExpanded = !_isExpanded;
-        });
-      },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 155, vertical: 10),
-        child: Row(
-          children: [
-            Text(
-              _isExpanded ? 'Thu gọn' : 'Xem thêm',
-              style: const TextStyle(
-                fontFamily: 'Inter',
-                fontSize: 11,
-                fontWeight: FontWeight.w400,
-                height: 1.45,
-              ),
-            ),
-            const SizedBox(width: 5),
-            AnimatedRotation(
-              turns: _isExpanded ? 0.5 : 0,
-              duration: const Duration(milliseconds: 200),
-              child: Icon(
-                Icons.keyboard_arrow_down,
-                size: 16,
-                color: Colors.grey[600],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildRelatedProductsTitle(BuildContext context) {
+  Widget _buildRelatedProductsTitle(BuildContext context, ProductDetailState state) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Nguyên liệu cần mua',
-            style: TextStyle(
-              fontFamily: 'Inter',
-              fontSize: 17,
-              fontWeight: FontWeight.w700,
-              height: 1.21,
-              color: Color(0xFF020202),
-            ),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              const Text(
+                'Mua nguyên liệu',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              FilledButton.icon(
+                onPressed: state.isUpdatingServings ? null : () => _addAllToCart(context),
+                icon: const Icon(Icons.add_shopping_cart, size: 16),
+                label: const Text('Thêm tất cả'),
+              ),
+            ],
           ),
-          BlocBuilder<ProductDetailCubit, ProductDetailState>(
-            builder: (context, state) {
-              // Chỉ hiển thị nút nếu có nguyên liệu
-              if (state.nguyenLieu == null || state.nguyenLieu!.isEmpty) {
-                return const SizedBox.shrink();
-              }
-              return GestureDetector(
-                onTap: () => _addAllToCart(context),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2F8000),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.add_shopping_cart, size: 14, color: Colors.white),
-                      SizedBox(width: 4),
-                      Text(
-                        'Thêm tất cả',
-                        style: TextStyle(
-                          fontFamily: 'Inter',
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
+          const SizedBox(height: 4),
+          const Text(
+            'Số lượng trong giỏ được làm tròn theo đơn vị bán của gian hàng.',
+            style: TextStyle(fontSize: 13, color: Color(0xFF516054)),
           ),
         ],
       ),
@@ -651,84 +518,77 @@ class _ProductDetailViewState extends State<_ProductDetailView> {
     }
   }
 
-  Widget _buildRelatedProducts(BuildContext context) {
-    return BlocBuilder<ProductDetailCubit, ProductDetailState>(
-      builder: (context, state) {
-        // Nếu không có nguyên liệu, không hiển thị gì
-        if (state.nguyenLieu == null || state.nguyenLieu!.isEmpty) {
-          return const SizedBox.shrink();
-        }
+  Widget _buildRelatedProducts(BuildContext context, ProductDetailState state) {
+    final ingredients = state.shoppingIngredients;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 2,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+          childAspectRatio: 0.75,
+        ),
+        itemCount: ingredients.length,
+        itemBuilder: (context, index) {
+          final nl = ingredients[index];
+          final gianHang = nl.gianHang?.isNotEmpty == true ? nl.gianHang!.first : null;
+          final isShopOpen = gianHang?.isMoCua ?? true;
 
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 0.75,
-            ),
-            itemCount: state.nguyenLieu!.length,
-            itemBuilder: (context, index) {
-              final nl = state.nguyenLieu![index];
-              final gianHang = nl.gianHang?.isNotEmpty == true ? nl.gianHang!.first : null;
-              final isShopOpen = gianHang?.isMoCua ?? true;
-
-              return IngredientGridCard(
-                name: nl.ten,
-                price: nl.giaDisplay ?? (nl.dinhLuong.isNotEmpty && nl.donVi != null
-                    ? '${nl.dinhLuong} ${nl.donVi}'
-                    : null),
-                imagePath: nl.hinhAnh,
-                shopName: gianHang?.tenGianHang,
-                isShopOpen: isShopOpen,
-                onTap: () {
-                  // Navigate to ingredient detail
-                  if (nl.maNguyenLieu != null) {
-                    Navigator.pushNamed(
-                      context,
-                      '/ingredient-detail',
-                      arguments: {
-                        'maNguyenLieu': nl.maNguyenLieu,
-                        'ingredientName': nl.ten,
-                      },
-                    );
-                  }
-                },
-                onAddToCart: () async {
-                  final success = await context.read<ProductDetailCubit>().addToCartIngredient(nl);
-                  if (context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(success 
-                          ? 'Đã thêm ${nl.ten} vào giỏ hàng' 
-                          : 'Không thể thêm ${nl.ten} vào giỏ hàng'),
-                        backgroundColor: success ? Colors.green : Colors.red,
-                        duration: const Duration(seconds: 2),
-                      ),
-                    );
-                  }
-                },
-                onBuyNow: () {
-                  // Navigate to ingredient detail for buying
-                  if (nl.maNguyenLieu != null) {
-                    Navigator.pushNamed(
-                      context,
-                      '/ingredient-detail',
-                      arguments: {
-                        'maNguyenLieu': nl.maNguyenLieu,
-                        'ingredientName': nl.ten,
-                      },
-                    );
-                  }
-                },
-              );
+          return IngredientGridCard(
+            name: nl.ten,
+            price: nl.giaDisplay ?? (nl.dinhLuong.isNotEmpty && nl.donVi != null
+                ? '${nl.dinhLuong} ${nl.donVi}'
+                : null),
+            imagePath: nl.hinhAnh,
+            shopName: gianHang?.tenGianHang,
+            isShopOpen: isShopOpen,
+            onTap: () {
+              // Navigate to ingredient detail
+              if (nl.maNguyenLieu != null) {
+                Navigator.pushNamed(
+                  context,
+                  '/ingredient-detail',
+                  arguments: {
+                    'maNguyenLieu': nl.maNguyenLieu,
+                    'ingredientName': nl.ten,
+                  },
+                );
+              }
             },
-          ),
-        );
-      },
+            onAddToCart: () async {
+              if (state.isUpdatingServings) return;
+              final success = await context.read<ProductDetailCubit>().addToCartIngredient(nl);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(success
+                      ? 'Đã thêm ${nl.ten} vào giỏ hàng'
+                      : 'Không thể thêm ${nl.ten} vào giỏ hàng'),
+                    backgroundColor: success ? Colors.green : Colors.red,
+                    duration: const Duration(seconds: 2),
+                  ),
+                );
+              }
+            },
+            onBuyNow: () {
+              // Navigate to ingredient detail for buying
+              if (nl.maNguyenLieu != null) {
+                Navigator.pushNamed(
+                  context,
+                  '/ingredient-detail',
+                  arguments: {
+                    'maNguyenLieu': nl.maNguyenLieu,
+                    'ingredientName': nl.ten,
+                  },
+                );
+              }
+            },
+          );
+        },
+      ),
     );
   }
 

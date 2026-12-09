@@ -238,76 +238,42 @@ const monAnList = [
     mo_ta: 'Bún bò Huế có nước dùng thơm sả, vị đậm của mắm ruốc, ăn cùng thịt bò, bún sợi to và rau sống.',
     danh_muc: [{ ma_danh_muc_mon_an: 'DM02', ten_danh_muc_mon_an: 'Bún & Phở' }],
     khoang_thoi_gian: 40, do_kho: 'Dễ', khau_phan_tieu_chuan: 4, calories: 460,
-    cach_thuc_hien: 'Hầm xương và thịt bò với sả. Nêm mắm ruốc và gia vị. Chan nước dùng lên bún, thêm thịt và rau thơm.',
-    nguyen_lieu: [
-      { ma_nguyen_lieu: 'NL01', ten_nguyen_lieu: 'Thịt ba chỉ bò Úc', so_luong: 500, don_vi: 'g', gia: 110000 },
-    ]
   },
   {
     ma_mon_an: 'MA01', ten_mon_an: 'Cơm tấm sườn bì chả',
     hinh_anh: 'https://images.unsplash.com/photo-1603133872878-684f208fb84b?w=400',
     danh_muc: [{ ma_danh_muc_mon_an: 'DM01', ten_danh_muc_mon_an: 'Cơm' }],
     khoang_thoi_gian: 30, do_kho: 'Trung bình', khau_phan_tieu_chuan: 2, calories: 650,
-    cach_thuc_hien: 'Ướp sườn 30 phút, nướng vàng. Luộc bì, trộn gỏi. Chiên chả trứng. Dọn với cơm tấm và đồ chua.',
-    nguyen_lieu: [
-      { ma_nguyen_lieu: 'NL01', ten_nguyen_lieu: 'Thịt ba chỉ bò Úc', so_luong: 200, don_vi: 'g', gia: 44000 },
-      { ma_nguyen_lieu: 'NL04', ten_nguyen_lieu: 'Cà chua bi Đà Lạt', so_luong: 100, don_vi: 'g', gia: 3500 }
-    ]
   },
   {
     ma_mon_an: 'MA02', ten_mon_an: 'Phở bò tái chín đặc biệt',
     hinh_anh: 'https://images.unsplash.com/photo-1569050467447-ce54b3bbc37d?w=400',
     danh_muc: [{ ma_danh_muc_mon_an: 'DM02', ten_danh_muc_mon_an: 'Bún & Phở' }],
     khoang_thoi_gian: 60, do_kho: 'Khó', khau_phan_tieu_chuan: 4, calories: 420,
-    cach_thuc_hien: 'Hầm xương bò 6 tiếng với gia vị. Thái thịt mỏng. Trụng bánh phở. Chan nước dùng nóng.',
-    nguyen_lieu: [
-      { ma_nguyen_lieu: 'NL01', ten_nguyen_lieu: 'Thịt ba chỉ bò Úc', so_luong: 300, don_vi: 'g', gia: 66000 },
-      { ma_nguyen_lieu: 'NL08', ten_nguyen_lieu: 'Nước mắm Phú Quốc 35 độ', so_luong: 30, don_vi: 'ml', gia: 1350 }
-    ]
   },
   {
     ma_mon_an: 'MA03', ten_mon_an: 'Canh chua cá lóc',
     hinh_anh: 'https://images.unsplash.com/photo-1585325701956-60dd9c8553bc?w=400',
     danh_muc: [{ ma_danh_muc_mon_an: 'DM03', ten_danh_muc_mon_an: 'Canh & Lẩu' }],
     khoang_thoi_gian: 25, do_kho: 'Dễ', khau_phan_tieu_chuan: 3, calories: 280,
-    cach_thuc_hien: 'Phi thơm tỏi, thêm cà chua xào mềm. Cho nước vào đun sôi, thêm cá, me, rau thơm. Nêm mắm muối.',
-    nguyen_lieu: [
-      { ma_nguyen_lieu: 'NL04', ten_nguyen_lieu: 'Cà chua bi Đà Lạt', so_luong: 200, don_vi: 'g', gia: 7000 },
-      { ma_nguyen_lieu: 'NL03', ten_nguyen_lieu: 'Rau muống hạt sạch', so_luong: 150, don_vi: 'g', gia: 2250 }
-    ]
   },
   {
     ma_mon_an: 'MA04', ten_mon_an: 'Tôm sú hấp sả',
     hinh_anh: 'https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?w=400',
     danh_muc: [{ ma_danh_muc_mon_an: 'DM04', ten_danh_muc_mon_an: 'Xào & Chiên' }],
     khoang_thoi_gian: 15, do_kho: 'Dễ', khau_phan_tieu_chuan: 2, calories: 180,
-    cach_thuc_hien: 'Rửa tôm sạch. Xếp sả dưới đáy nồi, để tôm lên. Hấp 8-10 phút. Ăn kèm muối tiêu chanh.',
-    nguyen_lieu: [
-      { ma_nguyen_lieu: 'NL05', ten_nguyen_lieu: 'Tôm sú sống tự nhiên', so_luong: 500, don_vi: 'g', gia: 125000 },
-      { ma_nguyen_lieu: 'NL08', ten_nguyen_lieu: 'Nước mắm Phú Quốc 35 độ', so_luong: 20, don_vi: 'ml', gia: 900 }
-    ]
   },
   {
     ma_mon_an: 'MA05', ten_mon_an: 'Cá hồi áp chảo sốt cam',
     hinh_anh: 'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=400',
     danh_muc: [{ ma_danh_muc_mon_an: 'DM04', ten_danh_muc_mon_an: 'Xào & Chiên' }],
     khoang_thoi_gian: 20, do_kho: 'Trung bình', khau_phan_tieu_chuan: 2, calories: 350,
-    cach_thuc_hien: 'Ướp cá hồi muối tiêu. Áp chảo 3-4 phút mỗi mặt. Làm sốt cam với bơ, nước cam, mật ong. Chan lên cá.',
-    nguyen_lieu: [
-      { ma_nguyen_lieu: 'NL06', ten_nguyen_lieu: 'Cá hồi Na Uy phi lê', so_luong: 300, don_vi: 'g', gia: 114000 },
-      { ma_nguyen_lieu: 'NL07', ten_nguyen_lieu: 'Xoài cát Hòa Lộc', so_luong: 100, don_vi: 'g', gia: 8000 }
-    ]
   },
   {
     ma_mon_an: 'MA18', ten_mon_an: 'Gỏi xoài tôm thịt',
     hinh_anh: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=400',
     danh_muc: [{ ma_danh_muc_mon_an: 'DM05', ten_danh_muc_mon_an: 'Salad & Gỏi' }],
     khoang_thoi_gian: 20, do_kho: 'Dễ', khau_phan_tieu_chuan: 4, calories: 220,
-    cach_thuc_hien: 'Bào xoài xanh sợi mỏng. Luộc tôm và thịt heo. Trộn tất cả với nước mắm chua ngọt, tỏi ớt.',
-    nguyen_lieu: [
-      { ma_nguyen_lieu: 'NL07', ten_nguyen_lieu: 'Xoài cát Hòa Lộc', so_luong: 400, don_vi: 'g', gia: 32000 },
-      { ma_nguyen_lieu: 'NL05', ten_nguyen_lieu: 'Tôm sú sống tự nhiên', so_luong: 200, don_vi: 'g', gia: 50000 }
-    ]
   },
 ];
 
@@ -371,7 +337,7 @@ function demoChat(res, request) {
       ma_nguyen_lieu: ingredient.ma_nguyen_lieu,
       ten_nguyen_lieu: ingredient.ten_nguyen_lieu,
       hinh_anh: ingredient.hinh_anh,
-      dinh_luong: `${Math.round(item.so_luong * ratio)} ${item.don_vi}`,
+      dinh_luong: `${Math.round(item.so_luong * ratio * 100) / 100} ${item.don_vi}`,
       gian_hang_suggest: {
         ma_gian_hang: stall.ma_gian_hang, ten_gian_hang: stall.ten_gian_hang,
         vi_tri: stall.vi_tri, gia: String(ingredient.gia_cuoi),
@@ -817,7 +783,9 @@ const server = http.createServer((req, res) => {
           khau_phan_hien_tai: servings,
           calories: dish.calories ?? null,
           mo_ta: dish.mo_ta,
+          so_che: dish.so_che,
           cach_thuc_hien: dish.cach_thuc_hien || '',
+          cach_dung: dish.cach_dung,
           danh_muc: dish.danh_muc || [],
           nguyen_lieu: measures
         }

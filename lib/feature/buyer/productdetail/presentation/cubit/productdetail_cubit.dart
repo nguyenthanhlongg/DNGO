@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'productdetail_state.dart';
-import '../../../../../core/config/app_config.dart';
+import '../../../../../core/models/mon_an_detail_model.dart';
 import '../../../../../core/services/mon_an_service.dart';
 import '../../../../../core/services/nguyen_lieu_service.dart';
 import '../../../../../core/services/cart_api_service.dart';
@@ -32,30 +32,8 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
       // Check if cubit is still open before continuing
       if (isClosed) return;
       
-      // Chuyển đổi nguyên liệu từ model sang state info
-      final nguyenLieuList = detail.nguyenLieu?.map((nl) {
-        // Parse gian hàng
-        final gianHangList = nl.gianHang?.map((gh) {
-          return GianHangSimple(
-            maGianHang: gh.maGianHang,
-            tenGianHang: gh.tenGianHang,
-            maCho: gh.maCho,
-            tinhTrang: gh.tinhTrang,
-          );
-        }).toList();
-        
-        return NguyenLieuInfo(
-          maNguyenLieu: nl.maNguyenLieu,
-          ten: nl.tenNguyenLieu ?? 'N/A',
-          dinhLuong: nl.dinhLuong ?? '',
-          donVi: nl.donViGoc,
-          hinhAnh: nl.hinhAnh,
-          gia: nl.gia,
-          donViBan: nl.donViBan,
-          gianHang: gianHangList,
-        );
-      }).toList();
-      
+      final nguyenLieuList = detail.nguyenLieu?.map(_recipeIngredient).toList();
+
       // Chuyển đổi danh mục từ model sang state info
       final danhMucList = detail.danhMuc?.map((dm) {
         return DanhMucInfo(ten: dm.tenDanhMuc ?? 'N/A');
@@ -133,12 +111,12 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
   /// Thêm tất cả nguyên liệu vào giỏ hàng
   /// Trả về số nguyên liệu thêm thành công và danh sách lỗi
   Future<AddAllResult> addAllIngredientsToCart() async {
-    final nguyenLieuList = state.nguyenLieu;
+    final nguyenLieuList = state.shoppingIngredients;
     
     debugPrint('🛒 [ADD ALL] Bắt đầu thêm tất cả nguyên liệu vào giỏ hàng');
-    debugPrint('🛒 [ADD ALL] Số nguyên liệu: ${nguyenLieuList?.length ?? 0}');
+    debugPrint('🛒 [ADD ALL] Số nguyên liệu: ${nguyenLieuList.length}');
     
-    if (nguyenLieuList == null || nguyenLieuList.isEmpty) {
+    if (nguyenLieuList.isEmpty) {
       debugPrint('🛒 [ADD ALL] Không có nguyên liệu');
       return AddAllResult(success: 0, failed: 0, errors: const ['Không có nguyên liệu']);
     }
@@ -300,7 +278,44 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
     if (recipeUnit == 'g' && saleUnit == 'quả' && ingredient.maNguyenLieu == 'NL15') {
       return (quantity / 600).ceilToDouble();
     }
-    if (recipeUnit == 'ml' && saleUnit == 'chai') return 1;
+    if (recipeUnit == 'g' && saleUnit == 'bó') {
+      return (quantity / 100).ceilToDouble();
+    }
+    if ((recipeUnit == 'g' || recipeUnit == 'ml' || recipeUnit == 'lá' || recipeUnit == 'cái')
+        && saleUnit != recipeUnit) {
+      // Quy cách ước tính của các mặt hàng đóng gói trong dữ liệu demo.
+      const packSizes = {
+        'NL08': 500,
+        'NLX-bo-lat': 200,
+        'NLX-sua-tuoi': 1000,
+        'NLX-sua-dac': 300,
+        'NLX-cot-dua': 400,
+        'NLX-kem-tuoi': 200,
+        'NLX-dau-an': 1000,
+        'NLX-mam-ruoc': 200,
+        'NLX-mam-tom': 200,
+        'NLX-sa-te': 120,
+        'NLX-chao': 250,
+        'NLX-banh-trang': 20,
+        'NLX-rong-bien': 10,
+        'NLX-tieu': 30,
+        'NLX-que': 25,
+        'NLX-hoi': 25,
+        'NLX-ngu-vi': 10,
+        'NLX-pasta': 500,
+        'NLX-ca-ri-bot': 20,
+        'NLX-bot-chien': 150,
+        'NLX-bot-rau-cau': 10,
+        'NLX-tra-den': 50,
+        'NLX-ca-phe': 200,
+        'NLX-cacao': 100,
+        'NLX-hat-chia': 100,
+      };
+      if (const {'chai', 'hộp', 'hũ', 'lon', 'gói'}.contains(saleUnit)) {
+        final size = packSizes[ingredient.maNguyenLieu];
+        return size == null ? 1 : (quantity / size).ceilToDouble();
+      }
+    }
     if (recipeUnit == 'quả' && saleUnit != null) {
       final pack = RegExp(r'^vỉ (\d+) quả$').firstMatch(saleUnit);
       final size = int.tryParse(pack?.group(1) ?? '');
@@ -332,26 +347,29 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
     return 1;
   }
 
-  /// Tăng khẩu phần và reload dữ liệu
-  Future<void> increaseKhauPhan() async {
-    final newKhauPhan = state.currentKhauPhan + 1;
-    emit(state.copyWith(currentKhauPhan: newKhauPhan));
-    
-    // Reload dữ liệu với khẩu phần mới
-    if (state.productName.isNotEmpty) {
-      await _reloadWithKhauPhan(newKhauPhan);
-    }
-  }
+  Future<void> changeServings(int change) async {
+    final servings = state.currentKhauPhan + change;
+    final dishId = state.maMonAn;
+    if (dishId == null || servings < 1 || servings > 50 || state.isUpdatingServings) return;
 
-  /// Giảm khẩu phần (tối thiểu là 1) và reload dữ liệu
-  Future<void> decreaseKhauPhan() async {
-    if (state.currentKhauPhan > 1) {
-      final newKhauPhan = state.currentKhauPhan - 1;
-      emit(state.copyWith(currentKhauPhan: newKhauPhan));
-      
-      // Reload dữ liệu với khẩu phần mới
-      if (state.productName.isNotEmpty) {
-        await _reloadWithKhauPhan(newKhauPhan);
+    emit(state.copyWith(isUpdatingServings: true, servingError: false));
+    try {
+      final detail = await _monAnService.getMonAnDetail(dishId, khauPhan: servings);
+      if (isClosed || state.maMonAn != dishId) return;
+
+      final ingredients = detail.nguyenLieu?.map(_recipeIngredient).toList();
+      emit(state.copyWith(
+        currentKhauPhan: detail.khauPhanHienTai ?? servings,
+        isUpdatingServings: false,
+        nguyenLieu: ingredients,
+        calories: detail.caloriesTongTheoKhauPhan ?? detail.calories,
+      ));
+      if (ingredients != null && ingredients.isNotEmpty) {
+        _fetchIngredientPrices(ingredients);
+      }
+    } catch (_) {
+      if (!isClosed && state.maMonAn == dishId) {
+        emit(state.copyWith(isUpdatingServings: false, servingError: true));
       }
     }
   }
@@ -379,7 +397,7 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
       
       final results = await Future.wait(futures);
       
-      if (isClosed) return;
+      if (isClosed || !identical(state.nguyenLieu, nguyenLieuList)) return;
       
       // Tạo map giá từ kết quả
       final priceMap = <String, double?>{};
@@ -425,54 +443,21 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
     }
   }
 
-  /// Reload dữ liệu món ăn với khẩu phần mới
-  Future<void> _reloadWithKhauPhan(int khauPhan) async {
-    try {
-      // Lấy mã món ăn từ state (cần lưu trong state)
-      final maMonAn = state.maMonAn;
-      if (maMonAn == null || maMonAn.isEmpty) return;
-
-      // Gọi API với parameter khau_phan
-      final detail = await _monAnService.getMonAnDetail(maMonAn, khauPhan: khauPhan);
-      
-      if (isClosed || state.maMonAn != maMonAn || state.currentKhauPhan != khauPhan) return;
-      
-      // Chuyển đổi nguyên liệu từ model sang state info (reload)
-      final nguyenLieuList = detail.nguyenLieu?.map((nl) {
-        final gianHangList = nl.gianHang?.map((gh) {
-          return GianHangSimple(
-            maGianHang: gh.maGianHang,
-            tenGianHang: gh.tenGianHang,
-            maCho: gh.maCho,
-            tinhTrang: gh.tinhTrang,
-          );
-        }).toList();
-        
-        return NguyenLieuInfo(
-          maNguyenLieu: nl.maNguyenLieu,
-          ten: nl.tenNguyenLieu ?? 'N/A',
-          dinhLuong: nl.dinhLuong ?? '',
-          donVi: nl.donViGoc,
-          hinhAnh: nl.hinhAnh,
-          gia: nl.gia,
-          donViBan: nl.donViBan,
-          gianHang: gianHangList,
-        );
-      }).toList();
-      
-      // Cập nhật state với thông tin mới
-      emit(state.copyWith(
-        nguyenLieu: nguyenLieuList,
-        calories: detail.caloriesTongTheoKhauPhan ?? detail.calories,
-      ));
-      
-      // Fetch giá nguyên liệu
-      if (nguyenLieuList != null && nguyenLieuList.isNotEmpty) {
-        _fetchIngredientPrices(nguyenLieuList);
-      }
-    } catch (e) {
-      // Không hiển thị lỗi khi reload, chỉ log
-      debugPrint('Lỗi khi reload với khẩu phần mới: $e');
-    }
+  NguyenLieuInfo _recipeIngredient(NguyenLieuDetail item) {
+    return NguyenLieuInfo(
+      maNguyenLieu: item.maNguyenLieu,
+      ten: item.tenNguyenLieu ?? 'Nguyên liệu',
+      dinhLuong: item.dinhLuong ?? '',
+      donVi: item.donViGoc,
+      hinhAnh: item.hinhAnh,
+      gia: item.gia,
+      donViBan: item.donViBan,
+      gianHang: item.gianHang?.map((shop) => GianHangSimple(
+        maGianHang: shop.maGianHang,
+        tenGianHang: shop.tenGianHang,
+        maCho: shop.maCho,
+        tinhTrang: shop.tinhTrang,
+      )).toList(),
+    );
   }
 }

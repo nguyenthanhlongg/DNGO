@@ -16,6 +16,8 @@ class ProductDetailState extends Equatable {
   final int cartItemCount;
   final bool isFavorite;
   final bool isLoading;
+  final bool isUpdatingServings;
+  final bool servingError;
   final String? errorMessage;
   
   // Thông tin chi tiết món ăn từ API
@@ -45,6 +47,8 @@ class ProductDetailState extends Equatable {
     this.cartItemCount = 0,
     this.isFavorite = false,
     this.isLoading = false,
+    this.isUpdatingServings = false,
+    this.servingError = false,
     this.errorMessage,
     this.doKho,
     this.khoangThoiGian,
@@ -73,6 +77,8 @@ class ProductDetailState extends Equatable {
     int? cartItemCount,
     bool? isFavorite,
     bool? isLoading,
+    bool? isUpdatingServings,
+    bool? servingError,
     String? errorMessage,
     String? doKho,
     int? khoangThoiGian,
@@ -100,6 +106,8 @@ class ProductDetailState extends Equatable {
       cartItemCount: cartItemCount ?? this.cartItemCount,
       isFavorite: isFavorite ?? this.isFavorite,
       isLoading: isLoading ?? this.isLoading,
+      isUpdatingServings: isUpdatingServings ?? this.isUpdatingServings,
+      servingError: servingError ?? this.servingError,
       errorMessage: errorMessage ?? this.errorMessage,
       doKho: doKho ?? this.doKho,
       khoangThoiGian: khoangThoiGian ?? this.khoangThoiGian,
@@ -113,6 +121,9 @@ class ProductDetailState extends Equatable {
       danhMuc: danhMuc ?? this.danhMuc,
     );
   }
+
+  List<NguyenLieuInfo> get shoppingIngredients =>
+      nguyenLieu?.where((item) => item.isShoppingIngredient).toList() ?? const [];
 
   @override
   List<Object?> get props => [
@@ -130,6 +141,8 @@ class ProductDetailState extends Equatable {
         cartItemCount,
         isFavorite,
         isLoading,
+        isUpdatingServings,
+        servingError,
         errorMessage,
         doKho,
         khoangThoiGian,
@@ -165,6 +178,8 @@ class NguyenLieuInfo extends Equatable {
     this.donViBan,
     this.gianHang,
   });
+
+  bool get isShoppingIngredient => maNguyenLieu?.isNotEmpty == true;
 
   /// Format giá hiển thị
   String? get giaDisplay {
