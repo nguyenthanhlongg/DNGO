@@ -297,13 +297,17 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
     if ((recipeUnit == 'g' || recipeUnit == 'gram') && (saleUnit == 'kg' || saleUnit == 'kilogram')) {
       return (quantity / 1000).ceilToDouble();
     }
+    if (recipeUnit == 'g' && saleUnit == 'quả' && ingredient.maNguyenLieu == 'NL15') {
+      return (quantity / 600).ceilToDouble();
+    }
     if (recipeUnit == 'ml' && saleUnit == 'chai') return 1;
     if (recipeUnit == 'quả' && saleUnit != null) {
       final pack = RegExp(r'^vỉ (\d+) quả$').firstMatch(saleUnit);
       final size = int.tryParse(pack?.group(1) ?? '');
       if (size != null && size > 0) return (quantity / size).ceilToDouble();
     }
-    return quantity;
+    const wholeUnits = {'quả', 'trái', 'bó', 'miếng', 'ổ', 'con', 'gói', 'hộp', 'lon', 'hũ'};
+    return saleUnit == recipeUnit && wholeUnits.contains(saleUnit) ? quantity.ceilToDouble() : quantity;
   }
 
   /// Parse số lượng từ định lượng
@@ -431,7 +435,7 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
       // Gọi API với parameter khau_phan
       final detail = await _monAnService.getMonAnDetail(maMonAn, khauPhan: khauPhan);
       
-      if (isClosed) return;
+      if (isClosed || state.maMonAn != maMonAn || state.currentKhauPhan != khauPhan) return;
       
       // Chuyển đổi nguyên liệu từ model sang state info (reload)
       final nguyenLieuList = detail.nguyenLieu?.map((nl) {
@@ -440,6 +444,7 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
             maGianHang: gh.maGianHang,
             tenGianHang: gh.tenGianHang,
             maCho: gh.maCho,
+            tinhTrang: gh.tinhTrang,
           );
         }).toList();
         

@@ -1,3 +1,9 @@
+const { pantry } = require('./mock_pantry');
+const { recipes } = require('./mock_recipes');
+
+const catalogRevision = 2;
+const addedIngredientIds = new Set(pantry.map(item => item.id));
+
 const extraIngredients = [
   ['NL09', 'Đùi gà tươi', 'Kg', 'GH01', 'CAT01', 95000, 3],
   ['NL10', 'Trứng gà ta', 'Vỉ 10 quả', 'GH01', 'CAT01', 42000, 4],
@@ -14,25 +20,25 @@ const extraDishes = [
     id: 'MA07', name: 'Bún thịt nướng', category: 'DM02', photo: 7, minutes: 45, servings: 3, calories: 495,
     description: 'Bún tươi ăn với thịt nướng, dưa leo và nước mắm chua ngọt.',
     directions: 'Ướp thịt với nước mắm, tỏi và sả rồi nướng chín. Xếp bún, rau và thịt vào tô, rưới nước mắm.',
-    ingredients: [['NL02', 400, 'g'], ['NL12', 150, 'g'], ['NL08', 30, 'ml']],
+    ingredients: [['NL02', 400, 'g'], ['NLX-bun', 500, 'g'], ['NL12', 150, 'g'], ['NL08', 30, 'ml']],
   },
   {
     id: 'MA08', name: 'Salad trộn dầu mè', category: 'DM05', photo: 6, minutes: 15, servings: 2, calories: 155,
     description: 'Rau giòn và cà chua bi với sốt mè thơm nhẹ.',
     directions: 'Cắt dưa leo, bổ đôi cà chua, trộn cùng rau và sốt dầu mè, chanh, muối. Dùng ngay.',
-    ingredients: [['NL12', 200, 'g'], ['NL04', 150, 'g'], ['NL16', 1, 'quả']],
+    ingredients: [['NLX-xa-lach', 1, 'bó'], ['NL12', 200, 'g'], ['NL04', 150, 'g'], ['NLX-dau-me', 12, 'ml']],
   },
   {
     id: 'MA09', name: 'Gà kho sả ớt', category: 'DM01', photo: 8, minutes: 35, servings: 3, calories: 380,
     description: 'Gà kho đậm vị sả ớt, ăn cùng cơm nóng.',
     directions: 'Xào sả ớt, đảo gà cho săn, nêm nước mắm và đường rồi kho đến khi thịt chín và sốt sánh.',
-    ingredients: [['NL09', 600, 'g'], ['NL08', 25, 'ml']],
+    ingredients: [['NL09', 600, 'g'], ['NLX-sa', 50, 'g'], ['NLX-ot', 12, 'g'], ['NL08', 25, 'ml']],
   },
   {
     id: 'MA10', name: 'Thịt kho trứng cút', category: 'DM01', photo: 9, minutes: 50, servings: 4, calories: 490,
     description: 'Thịt ba rọi kho mềm cùng trứng cút và nước màu.',
     directions: 'Luộc và bóc trứng cút. Ướp thịt, đảo săn với nước màu, thêm nước và kho nhỏ lửa. Cho trứng vào kho tiếp.',
-    ingredients: [['NL02', 500, 'g'], ['NL08', 35, 'ml']],
+    ingredients: [['NL02', 500, 'g'], ['NLX-trung-cut', 12, 'quả'], ['NL08', 35, 'ml']],
   },
   {
     id: 'MA11', name: 'Cá thu kho cà chua', category: 'DM01', photo: 10, minutes: 35, servings: 3, calories: 325,
@@ -44,31 +50,31 @@ const extraDishes = [
     id: 'MA12', name: 'Rau muống xào tỏi', category: 'DM04', photo: 11, minutes: 12, servings: 2, calories: 120,
     description: 'Rau muống xào lửa lớn, giòn và thơm mùi tỏi.',
     directions: 'Rửa và để ráo rau, phi tỏi vàng nhẹ rồi xào rau trên lửa lớn. Nêm vừa ăn và dọn ngay.',
-    ingredients: [['NL03', 1, 'bó'], ['NL08', 10, 'ml']],
+    ingredients: [['NL03', 1, 'bó'], ['NLX-toi', 15, 'g'], ['NL08', 10, 'ml']],
   },
   {
     id: 'MA13', name: 'Gỏi gà bắp cải', category: 'DM05', photo: 12, minutes: 30, servings: 3, calories: 245,
     description: 'Gà xé và bắp cải giòn trộn nước mắm chanh.',
     directions: 'Luộc và xé gà. Bào bắp cải, thái dưa leo rồi trộn cùng gà với nước mắm, chanh và đường.',
-    ingredients: [['NL09', 400, 'g'], ['NL12', 120, 'g'], ['NL16', 1, 'quả']],
+    ingredients: [['NL09', 400, 'g'], ['NLX-bap-cai', 300, 'g'], ['NL12', 120, 'g'], ['NLX-rau-ram', 1, 'bó']],
   },
   {
     id: 'MA14', name: 'Cháo gà hành gừng', category: 'DM01', photo: 13, minutes: 55, servings: 4, calories: 305,
     description: 'Cháo gạo ninh với nước luộc gà, thêm hành và gừng.',
     directions: 'Luộc gà với gừng, dùng nước luộc ninh gạo. Xé thịt cho vào cháo, nêm và rắc hành.',
-    ingredients: [['NL09', 500, 'g'], ['NL08', 15, 'ml']],
+    ingredients: [['NL09', 500, 'g'], ['NLX-gao', 200, 'g'], ['NLX-gung', 25, 'g'], ['NL08', 15, 'ml']],
   },
   {
     id: 'MA15', name: 'Canh chua cá bông lau', category: 'DM03', photo: 15, minutes: 30, servings: 3, calories: 260,
     description: 'Canh cá thanh vị me, cà chua, dứa và rau thơm.',
     directions: 'Đun nước me rồi cho dứa và cà chua vào. Thả cá bông lau, nấu chín, nêm nước mắm rồi thêm rau thơm.',
-    ingredients: [['NL04', 180, 'g'], ['NL15', 150, 'g'], ['NL08', 15, 'ml']],
+    ingredients: [['NLX-ca-bong-lau', 450, 'g'], ['NL04', 180, 'g'], ['NL15', 150, 'g'], ['NLX-me', 35, 'g'], ['NL08', 15, 'ml']],
   },
   {
     id: 'MA16', name: 'Tôm sốt bơ tỏi', category: 'DM04', photo: 14, minutes: 20, servings: 2, calories: 285,
     description: 'Tôm áp chảo phủ sốt bơ tỏi và một chút chanh.',
     directions: 'Áp chảo tôm tới khi chín, cho bơ và tỏi băm vào đảo nhanh. Vắt chanh trước khi dọn.',
-    ingredients: [['NL05', 350, 'g'], ['NL16', 1, 'quả']],
+    ingredients: [['NL05', 350, 'g'], ['NLX-bo-lat', 1, 'hộp'], ['NLX-toi', 20, 'g'], ['NLX-tac', 40, 'g']],
   },
   {
     id: 'MA17', name: 'Canh cà chua trứng', category: 'DM03', photo: 16, minutes: 15, servings: 2, calories: 145,
@@ -94,14 +100,28 @@ function expandCatalog({ ingredients, categories, stalls, stallIngredients, ingr
     stalls[index].hinh_anh = photo(file);
   });
 
-  for (const [id, name, unit, stallId, categoryId, price, image] of extraIngredients) {
+  categories.push(
+    { ma_nhom_nguyen_lieu: 'CAT06', category_id: 'CAT06', ten_nhom_nguyen_lieu: 'Gạo, mì & Bột', category_name: 'Gạo, mì & Bột' },
+    { ma_nhom_nguyen_lieu: 'CAT07', category_id: 'CAT07', ten_nhom_nguyen_lieu: 'Đồ sữa & Pha chế', category_name: 'Đồ sữa & Pha chế' },
+  );
+  dishCategories.push(
+    { ma_danh_muc_mon_an: 'DM06', ten_danh_muc_mon_an: 'Kho, Nướng & Hấp' },
+    { ma_danh_muc_mon_an: 'DM07', ten_danh_muc_mon_an: 'Món ngọt & Đồ uống' },
+    { ma_danh_muc_mon_an: 'DM08', ten_danh_muc_mon_an: 'Món chay' },
+  );
+
+  const additions = [
+    ...extraIngredients,
+    ...pantry.map(item => [item.id, item.name, item.unit, item.stallId, item.categoryId, item.price, null]),
+  ];
+  for (const [id, name, unit, stallId, categoryId, price, image] of additions) {
     const category = categories.find(item => item.category_id === categoryId);
     ingredients.push({
       ma_nguyen_lieu: id, id, ten_nguyen_lieu: name, don_vi: unit,
       ma_gian_hang: stallId, stall_id: stallId, ma_nhom_nguyen_lieu: categoryId,
       category_id: categoryId, ten_nhom_nguyen_lieu: category.category_name,
       so_gian_hang: 1, gia_goc: price, gia_cuoi: String(price),
-      ngay_cap_nhat: '2026-10-24', hinh_anh: ingredientImage(image),
+      ngay_cap_nhat: '2026-10-24', hinh_anh: image ? ingredientImage(image) : '',
     });
   }
 
@@ -140,11 +160,11 @@ function expandCatalog({ ingredients, categories, stalls, stallIngredients, ingr
     if (index) dish.hinh_anh = dishImage(index);
   }
 
-  for (const item of extraDishes) {
+  for (const item of [...extraDishes, ...recipes]) {
     const category = dishCategories.find(entry => entry.ma_danh_muc_mon_an === item.category);
     dishes.push({
-      ma_mon_an: item.id, ten_mon_an: item.name, hinh_anh: dishImage(item.photo),
-      mo_ta: item.description, cach_thuc_hien: item.directions,
+      ma_mon_an: item.id, ten_mon_an: item.name, hinh_anh: item.photo ? dishImage(item.photo) : '',
+      mo_ta: item.description || '', cach_thuc_hien: item.directions,
       danh_muc: [{
         ma_danh_muc_mon_an: item.category, ten_danh_muc_mon_an: category.ten_danh_muc_mon_an,
       }],
@@ -157,10 +177,12 @@ function expandCatalog({ ingredients, categories, stalls, stallIngredients, ingr
   for (const dish of dishes) {
     dish.nguyen_lieu = dish.nguyen_lieu.map(measure => {
       const ingredient = ingredients.find(item => item.ma_nguyen_lieu === measure.ma_nguyen_lieu);
+      if (!ingredient) throw new Error(`Món ${dish.ma_mon_an} thiếu nguyên liệu ${measure.ma_nguyen_lieu}`);
+      const recipeUnit = measure.don_vi || ingredient.don_vi.toLowerCase();
       return {
         ...measure,
         ten_nguyen_lieu: ingredient.ten_nguyen_lieu, hinh_anh: ingredient.hinh_anh,
-        dinh_luong: String(measure.so_luong), don_vi_goc: measure.don_vi,
+        dinh_luong: String(measure.so_luong), don_vi: recipeUnit, don_vi_goc: recipeUnit,
         gia: Number(ingredient.gia_cuoi), don_vi_ban: ingredient.don_vi,
         gian_hang: ingredientSellers[ingredient.id],
       };
@@ -174,4 +196,4 @@ function expandCatalog({ ingredients, categories, stalls, stallIngredients, ingr
   }
 }
 
-module.exports = { expandCatalog };
+module.exports = { expandCatalog, catalogRevision, addedIngredientIds };

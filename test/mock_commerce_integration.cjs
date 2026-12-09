@@ -162,3 +162,51 @@ test('A failed disk write rolls back checkout, stock and cart', async t => {
   assert.equal(await api.stock(), initial);
   assert.equal((await api.request('/api/orders', { token: api.buyer })).data.length, count);
 });
+
+test('The expanded catalog supports search, paging, recipe servings and checkout', async t => {
+  const api = await fixture(t);
+  const dishes = await api.request('/api/buyer/mon-an?limit=12&page=1');
+  const next = await api.request('/api/buyer/mon-an?limit=12&page=2');
+  const ingredients = await api.request('/api/buyer/nguyen-lieu?limit=12');
+  assert.ok(dishes.meta.total >= 180 && dishes.meta.hasNext);
+  assert.ok(ingredients.meta.total >= 215 && ingredients.meta.hasNext);
+  assert.ok(!next.data.some(dish => dishes.data.some(first => first.ma_mon_an === dish.ma_mon_an)));
+  const search = await api.request('/api/buyer/mon-an?search=pho+ga');
+  assert.equal(search.data[0].ten_mon_an, 'Phở gà');
+  const recipe = (await api.request('/api/buyer/mon-an/MAX-pho-ga?khau_phan=2')).detail;
+  assert.equal(recipe.khau_phan_hien_tai, 2);
+  const noodles = recipe.nguyen_lieu.find(item => item.ma_nguyen_lieu === 'NLX-pho');
+  assert.equal(noodles.so_luong, 360);
+  assert.equal(noodles.don_vi_ban, 'Kg');
+  const supplier = noodles.gian_hang[0];
+  assert.ok(supplier.so_luong_ban > 0);
+  await api.request('/api/buyer/cart/items', { token: api.buyer, method: 'POST', body: {
+    ingredient_id: 'NLX-pho', stall_id: supplier.ma_gian_hang, cart_quantity: 0.36,
+  } });
+  const orderId = await api.place();
+  const order = await api.detail(orderId);
+  assert.equal(order.items[0].so_luong, 0.36);
+  assert.equal(order.tong_tien, 12600);
+});
+
+test('A previous catalog gets the new inventory without resetting existing stock', async t => {
+  const api = await fixture(t);
+  await api.add(2);
+  await api.place();
+  const previousStock = await api.stock();
+  await api.stop();
+
+  const state = JSON.parse(await fs.readFile(api.state, 'utf8'));
+  delete state.catalogRevision;
+  state.ingredients = state.ingredients.filter(item => !item.ma_nguyen_lieu.startsWith('NLX-'));
+  for (const [stall, offers] of Object.entries(state.stallIngredients)) {
+    state.stallIngredients[stall] = offers.filter(item => !item.ma_nguyen_lieu.startsWith('NLX-'));
+  }
+  await fs.writeFile(api.state, JSON.stringify(state));
+  await api.start();
+  assert.equal(await api.stock(), previousStock);
+  const search = await api.request('/api/buyer/nguyen-lieu?search=dau+hu+non');
+  assert.equal(search.data[0].ma_nguyen_lieu, 'NLX-dau-hu-non');
+  const ingredient = await api.request('/api/buyer/nguyen-lieu/NLX-dau-hu-non');
+  assert.equal(ingredient.sellers.data.length, 1);
+});

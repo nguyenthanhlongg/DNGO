@@ -5,7 +5,7 @@ const path = require('path');
 const { randomUUID } = require('node:crypto');
 const { createCommerceStore } = require('./mock_commerce_store');
 const { event, ensureHistory, activityFor, pending, statusOf, idOf, ownerOf, itemsOf } = require('./mock_order_activity');
-const { expandCatalog } = require('./mock_catalog');
+const { expandCatalog, catalogRevision, addedIngredientIds } = require('./mock_catalog');
 const { createMarketManager } = require('./mock_market_manager');
 const { createShipper } = require('./mock_shipper');
 
@@ -454,8 +454,13 @@ const stateFile = process.env.DNGO_STATE_FILE === ':memory:'
   ? null
   : process.env.DNGO_STATE_FILE || path.join(__dirname, '.dngo-data', `commerce-${PORT}.json`);
 
+const pantrySeed = ingredients.filter(item => addedIngredientIds.has(item.ma_nguyen_lieu));
+const pantryOffers = Object.fromEntries(Object.entries(stallIngredients).map(([id, rows]) => [
+  id, rows.filter(item => addedIngredientIds.has(item.ma_nguyen_lieu)),
+]));
+
 function commerceSnapshot() {
-  return { orders, cart: cartItems, orderIdCounter, ingredients, stallIngredients, shipper: shipper.commerceSnapshot() };
+  return { orders, cart: cartItems, orderIdCounter, ingredients, stallIngredients, catalogRevision, shipper: shipper.commerceSnapshot() };
 }
 
 function restoreCommerce(data) {
@@ -468,11 +473,24 @@ function restoreCommerce(data) {
     for (const id of Object.keys(stallIngredients)) delete stallIngredients[id];
     Object.assign(stallIngredients, data.stallIngredients);
   }
+  if ((data.catalogRevision ?? 1) < catalogRevision) {
+    const ids = new Set(ingredients.map(item => item.ma_nguyen_lieu));
+    ingredients.push(...structuredClone(pantrySeed.filter(item => !ids.has(item.ma_nguyen_lieu))));
+    for (const [id, seeded] of Object.entries(pantryOffers)) {
+      const offers = (stallIngredients[id] ??= []);
+      const offerIds = new Set(offers.map(item => item.ma_nguyen_lieu));
+      offers.push(...structuredClone(seeded.filter(item => !offerIds.has(item.ma_nguyen_lieu))));
+    }
+  }
   shipper.restoreCommerce(data.shipper);
 }
 
 const commerce = createCommerceStore(stateFile, commerceSnapshot, restoreCommerce);
 commerce.load();
+for (const category of categories) {
+  category.so_nguyen_lieu = ingredients.filter(item => item.category_id === category.category_id).length;
+}
+for (const stall of stalls) stall.so_san_pham = (stallIngredients[stall.ma_gian_hang] || []).length;
 shipper.seedDemo();
 for (const order of orders) ensureHistory(order);
 
@@ -487,6 +505,21 @@ function writesCommerce(method, pathname) {
 
 function offerFor(ingredientId, stallId) {
   return stallIngredients[stallId]?.find(item => item.ma_nguyen_lieu === ingredientId);
+}
+
+function availableOffers(id) {
+  return stalls.flatMap(stall => {
+    const offer = offerFor(id, stall.ma_gian_hang);
+    if (!offer) return [];
+    return [{
+      ...offer, ma_gian_hang: stall.ma_gian_hang, ten_gian_hang: stall.ten_gian_hang,
+      vi_tri: stall.vi_tri, ma_cho: stall.ma_cho, gia_cuoi: String(offer.gia_cuoi),
+      tinh_trang: stall.tinh_trang,
+    }];
+  }).sort((a, b) =>
+    Number(b.tinh_trang === 'dang_mo_cua' && b.so_luong_ban > 0) -
+    Number(a.tinh_trang === 'dang_mo_cua' && a.so_luong_ban > 0) ||
+    Number(a.gia_cuoi) - Number(b.gia_cuoi));
 }
 
 function adjustStock(offer, change) {
@@ -685,15 +718,7 @@ const server = http.createServer((req, res) => {
       const id = ingDetailMatch[1];
       const ing = ingredients.find(i => i.ma_nguyen_lieu === id);
       if (!ing) return sendJson(res, 404, { success: false, message: 'Không tìm thấy nguyên liệu' });
-      const sellerDetails = ingredientSellers[id] || [];
-      const sellers = stalls.flatMap(stall => {
-        const offer = offerFor(id, stall.ma_gian_hang);
-        if (!offer) return [];
-        const detail = sellerDetails.find(seller => seller.ma_gian_hang === stall.ma_gian_hang);
-        return [{ ...detail, ...offer, ma_gian_hang: stall.ma_gian_hang,
-          ten_gian_hang: stall.ten_gian_hang, vi_tri: stall.vi_tri, ma_cho: stall.ma_cho,
-          gia_cuoi: String(offer.gia_cuoi), tinh_trang: stall.tinh_trang }];
-      });
+      const sellers = availableOffers(id);
       return sendJson(res, 200, {
         success: true,
         detail: {
@@ -728,6 +753,20 @@ const server = http.createServer((req, res) => {
       const id = monAnDetailMatch[1];
       const dish = monAnList.find(m => m.ma_mon_an === id);
       if (!dish) return sendJson(res, 404, { success: false, message: 'Không tìm thấy món ăn' });
+      const standard = dish.khau_phan_tieu_chuan || 2;
+      const requested = Number(q.khau_phan);
+      const servings = Number.isInteger(requested) && requested > 0 ? Math.min(requested, 50) : standard;
+      const measures = (dish.nguyen_lieu || []).map(measure => {
+        const ingredient = ingredients.find(item => item.ma_nguyen_lieu === measure.ma_nguyen_lieu);
+        const suppliers = availableOffers(measure.ma_nguyen_lieu);
+        const first = suppliers[0];
+        const amount = Math.round(measure.so_luong * servings / standard * 100) / 100;
+        return {
+          ...measure, so_luong: amount, dinh_luong: String(amount), hinh_anh: ingredient?.hinh_anh || measure.hinh_anh,
+          gia: first ? Number(first.gia_cuoi) : null, don_vi_ban: first?.don_vi_ban || measure.don_vi_ban,
+          gian_hang: suppliers,
+        };
+      });
       return sendJson(res, 200, {
         success: true,
         detail: {
@@ -737,12 +776,13 @@ const server = http.createServer((req, res) => {
           hinh_anh: dish.hinh_anh,
           khoang_thoi_gian: dish.khoang_thoi_gian || 30,
           do_kho: dish.do_kho || 'Trung bình',
-          khau_phan_tieu_chuan: dish.khau_phan_tieu_chuan || 2,
-          calories: dish.calories || 400,
+          khau_phan_tieu_chuan: standard,
+          khau_phan_hien_tai: servings,
+          calories: dish.calories ?? null,
           mo_ta: dish.mo_ta,
           cach_thuc_hien: dish.cach_thuc_hien || '',
           danh_muc: dish.danh_muc || [],
-          nguyen_lieu: dish.nguyen_lieu || []
+          nguyen_lieu: measures
         }
       });
     }
