@@ -1,0 +1,164 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const test = require('node:test');
+
+async function freePort() {
+  const server = net.createServer();
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const port = server.address().port;
+  await new Promise(resolve => server.close(resolve));
+  return port;
+}
+
+async function fixture(t) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dngo-commerce-test-'));
+  const state = path.join(directory, 'orders.json');
+  const port = await freePort();
+  let processHandle;
+
+  async function request(route, { method = 'GET', body, token, status = 200 } = {}) {
+    const response = await fetch(`http://127.0.0.1:${port}${route}`, {
+      method,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    });
+    const data = await response.json();
+    assert.equal(response.status, status, `${method} ${route}: ${data.message || ''}`);
+    return data;
+  }
+
+  async function stop() {
+    if (processHandle?.exitCode === null && processHandle?.signalCode === null) {
+      const stopped = once(processHandle, 'exit');
+      processHandle.kill();
+      await stopped;
+    }
+  }
+
+  async function start() {
+    processHandle = spawn(process.execPath, [path.join(__dirname, '../mock_server.js')], {
+      env: { ...process.env, DNGO_HOST: '127.0.0.1', DNGO_PORT: String(port), DNGO_STATE_FILE: state },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    processHandle.stderr.on('data', chunk => { stderr += chunk.toString(); });
+    for (let i = 0; i < 50; i++) {
+      if (processHandle.exitCode !== null) break;
+      try {
+        await request('/health');
+        return;
+      } catch (_) {
+        await new Promise(resolve => setTimeout(resolve, 30));
+      }
+    }
+    throw new Error('Không thể chạy mock backend: ' + stderr);
+  }
+
+  t.after(async () => {
+    await stop();
+    await fs.rm(directory, { recursive: true, force: true });
+  });
+  await start();
+
+  const login = async username => (await request('/api/auth/login', {
+    method: 'POST', body: { username, password: 'demo123' },
+  })).token;
+  const buyer = await login('nguoimua');
+  const seller = await login('nguoiban');
+  const add = (quantity = 1, status = 200) => request('/api/buyer/cart/items', {
+    token: buyer, method: 'POST', status, body: { ingredient_id: 'NL01', stall_id: 'GH01', cart_quantity: quantity },
+  });
+  const place = async () => (await request('/api/buyer/cart/checkout', { method: 'POST', token: buyer })).order_id;
+  const cart = () => request('/api/buyer/cart', { token: buyer });
+  const stock = async () => (await request('/api/buyer/nguyen-lieu/NL01')).sellers.data
+    .find(offer => offer.ma_gian_hang === 'GH01').so_luong_ban;
+  const detail = async id => (await request('/api/orders/' + id, { token: buyer })).data;
+  return { request, state, start, stop, login, buyer, seller, add, place, cart, stock, detail };
+}
+
+test('Checkout reserves stock and cancellation restores it exactly once after a server restart', async t => {
+  const api = await fixture(t);
+  const initial = await api.stock();
+  await api.add(initial + 1, 409);
+  await api.add(2);
+  const order = await api.place();
+  assert.equal(await api.stock(), initial - 2);
+  await api.stop();
+  await api.start();
+  assert.equal(await api.stock(), initial - 2);
+  assert.equal((await api.detail(order)).timeline[0].kind, 'placed');
+  await api.request('/api/orders/' + order, { method: 'DELETE', status: 401 });
+  const cancel = () => api.request('/api/orders/' + order, {
+    method: 'DELETE', token: api.buyer, body: { reason: 'Đổi kế hoạch nấu ăn' },
+  });
+  await cancel();
+  await cancel();
+  assert.equal((await api.cart()).items[0].cart_quantity, 2);
+  assert.equal(await api.stock(), initial);
+  const details = await api.detail(order);
+  assert.equal(details.tinh_trang_don_hang, 'da_huy');
+  assert.equal(details.can_cancel, false);
+  assert.equal(details.timeline.filter(event => event.kind === 'cancelled').length, 1);
+  const notifications = await api.request('/api/seller/notifications', { token: api.seller });
+  assert.ok(notifications.data.some(item => item.order_id === order && item.note === 'Đổi kế hoạch nấu ăn'));
+  await api.stop();
+  await api.start();
+  assert.equal((await api.cart()).items[0].cart_quantity, 2);
+  assert.equal((await api.detail(order)).tinh_trang_don_hang, 'da_huy');
+});
+
+test('Seller and shipper transitions, delivery and COD survive a restart', async t => {
+  const api = await fixture(t);
+  await api.add();
+  const id = await api.place();
+  await api.request('/api/seller/orders/' + id + '/confirm', { token: api.seller, method: 'POST' });
+  await api.request('/api/orders/' + id, { method: 'DELETE', token: api.buyer, status: 409 });
+  let shipper = await api.login('shipper');
+  const action = (kind, body = {}) => api.request('/api/shipper/orders/' + id + '/' + kind, {
+    method: 'POST', token: shipper, body,
+  });
+  await api.request('/api/shipper/market', { method: 'PUT', token: shipper, body: { id: 'C01' } });
+  const notice = await api.request('/api/shipper/notifications', { token: shipper });
+  assert.ok(notice.data.some(item => item.order_id === id && item.kind === 'confirmed'));
+  await action('accept');
+  await action('pickup', { group_id: 'GH01', checked: true });
+  await action('start');
+  await api.stop();
+  await api.start();
+  shipper = await api.login('shipper');
+  assert.equal((await api.detail(id)).tinh_trang_don_hang, 'dang_giao');
+  await action('deliver', { collect_cash: true });
+  await api.request('/api/shipper/settlements', {
+    method: 'POST', token: shipper, body: { orders: [id], method: 'Tiền mặt' }, status: 201,
+  });
+  await api.stop();
+  await api.start();
+  shipper = await api.login('shipper');
+  const order = await api.detail(id);
+  assert.equal(order.tinh_trang_don_hang, 'da_giao');
+  assert.deepEqual(order.timeline.map(item => item.kind), [
+    'placed', 'confirmed', 'accepted', 'picked_up', 'shipping', 'delivered',
+  ]);
+  const state = (await api.request('/api/shipper/workspace', { token: shipper })).data;
+  assert.equal(state.assigned.find(job => job.id === id).settled, true);
+  assert.equal(state.settlements[0].orders[0], id);
+});
+
+test('A failed disk write rolls back checkout, stock and cart', async t => {
+  const api = await fixture(t);
+  await api.add(2);
+  const initial = await api.stock();
+  const count = (await api.request('/api/orders', { token: api.buyer })).data.length;
+  await fs.rename(api.state, api.state + '.backup');
+  await fs.mkdir(api.state);
+  await api.request('/api/buyer/cart/checkout', { token: api.buyer, method: 'POST', status: 503 });
+  assert.equal((await api.cart()).items[0].cart_quantity, 2);
+  assert.equal(await api.stock(), initial);
+  assert.equal((await api.request('/api/orders', { token: api.buyer })).data.length, count);
+});
