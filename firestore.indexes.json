@@ -1,0 +1,30 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    {
+      "collectionGroup": "orders",
+      "fieldPath": "data",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "cart",
+      "fieldPath": "data",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "ingredients",
+      "fieldPath": "data",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "inventory",
+      "fieldPath": "data",
+      "indexes": []
+    },
+    {
+      "collectionGroup": "dngo_commerce",
+      "fieldPath": "metadata",
+      "indexes": []
+    }
+  ]
+}

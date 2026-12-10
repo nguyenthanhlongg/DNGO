@@ -1,13 +1,14 @@
 # DNGO – Đi Chợ Online
 
-Ứng dụng Flutter cho người mua, người bán, quản lý chợ và shipper. Backend Node.js cung cấp REST API cho danh mục, giỏ hàng, đơn hàng, tồn kho và giao hàng.
+Ứng dụng Flutter cho người mua, người bán, quản lý chợ và shipper. Backend Node.js cung cấp REST API cho danh mục, giỏ hàng, đơn hàng, tồn kho và giao hàng. Dữ liệu giao dịch trên cloud được lưu trong Firebase Cloud Firestore.
 
 ## Chạy demo trên máy
 
 Yêu cầu Flutter SDK và Node.js 22 trở lên. Chạy hai lệnh trong hai cửa sổ terminal.
 
 ```sh
-DNGO_HOST=127.0.0.1 DNGO_PORT=8002 node mock_server.js
+npm ci
+DNGO_HOST=127.0.0.1 DNGO_PORT=8002 npm start
 ```
 
 ```sh
@@ -24,7 +25,7 @@ Flutter Screen / Cubit
     → Use cases (domain)
     → Repository interfaces (domain)
     ← Repository implementations (data)
-    → REST API services → Node.js → Supabase PostgreSQL
+    → REST API services → Node.js → Firebase Cloud Firestore
 ```
 
 - [`lib/feature/commerce/domain`](lib/feature/commerce/domain) định nghĩa giỏ hàng, lựa chọn mua, kết quả thanh toán, các use case và interface cho giỏ hàng, đơn của người mua và đơn của người bán.
@@ -32,23 +33,29 @@ Flutter Screen / Cubit
 - [`lib/feature/login`](lib/feature/login) áp dụng cùng cấu trúc cho đăng nhập và đăng xuất. [GetIt](lib/core/dependency/injection.dart) nối interface với implementation tại lúc khởi tạo.
 - Thanh toán gọi use case khi tạo đơn. VNPay, định vị, các màn quản lý chợ và giao hàng tiếp tục dùng dịch vụ hiện có.
 
-## Dùng cơ sở dữ liệu Supabase
+## Dùng Firebase Cloud Firestore
 
-1. Tạo project Supabase cho DNGO. Mở SQL Editor, chạy [migration Commerce](supabase/migrations/202612100001_commerce.sql) một lần, hoặc áp dụng migration bằng CLI.
-2. Sao chép `.env.example` thành `.env`, điền Project URL và Secret Key của Supabase trong file `.env` trên máy chạy Node.js. Có thể dùng `SUPABASE_SERVICE_ROLE_KEY` nếu project đang dùng khóa JWT cũ. File `.env` đã nằm trong `.gitignore`.
-3. Chạy backend bằng `node --env-file=.env mock_server.js`. Gọi `/health` trên cổng 8002 để kiểm tra phản hồi có `"storage":"supabase"`, sau đó chạy Flutter như trên.
+1. Dùng một project Firebase với cơ sở dữ liệu Cloud Firestore **Standard** mặc định. Với project dùng gói Spark, cơ sở dữ liệu mặc định có hạn mức miễn phí. [Hạn mức Firestore](https://firebase.google.com/docs/firestore/pricing)
+2. Cấu hình thông tin xác thực máy chủ theo hướng dẫn [Firebase Admin SDK](https://firebase.google.com/docs/admin/setup). Trên máy phát triển, có thể đăng nhập bằng `gcloud auth application-default login`. Nếu dùng file xác thực riêng, đặt đường dẫn của file qua biến `GOOGLE_APPLICATION_CREDENTIALS`.
+3. Chạy `npm ci`. Sao chép `.env.example` thành `.env` và đặt `FIREBASE_PROJECT_ID` theo project của bạn. Khởi động backend bằng `node --env-file=.env mock_server.js`, rồi kiểm tra `/health` trả về `"storage":"firebase"`.
 
-Supabase lưu đơn hàng, giỏ hàng, nguyên liệu và tồn kho trong các bảng riêng. Dữ liệu người giao hàng liên quan đến đơn được lưu cùng metadata giao dịch. Checkout ghi đơn, cập nhật giỏ và tồn kho trong một giao dịch PostgreSQL. Ứng dụng Flutter tiếp tục gọi Node.js. RLS và quyền truy cập SQL giới hạn các bảng và RPC cho vai trò máy chủ. [Tài liệu về khóa máy chủ và RLS](https://supabase.com/docs/guides/database/postgres/row-level-security)
+Node.js truy cập Firestore bằng **Firebase Admin SDK**. Flutter tiếp tục gọi REST API của Node.js. [Firestore Security Rules](firestore.rules) từ chối truy cập trực tiếp từ client. Để áp dụng rules và cấu hình chỉ mục, dùng `firebase deploy --only firestore --project PROJECT_ID`.
 
-Muốn chuyển dữ liệu demo từ file JSON, đặt `DNGO_IMPORT_STATE_FILE` thành đường dẫn file cũ trước lần chạy đầu tiên. Backend chỉ đọc file đó khi mã bộ dữ liệu `DNGO_SUPABASE_STATE_ID` chưa có bản ghi trên Supabase. Mỗi bộ dữ liệu demo nên có một tiến trình Node.js phục vụ. Nếu hai tiến trình ghi cùng lúc, cơ sở dữ liệu từ chối bản ghi dùng revision cũ và tiến trình bị từ chối tải lại trạng thái.
+Đơn hàng, giỏ hàng, nguyên liệu và tồn kho nằm trong các bộ sưu tập con của `dngo_commerce/demo`. Checkout ghi đơn, cập nhật giỏ và tồn kho trong một giao dịch Firestore. Mỗi lần ghi có mã revision để phát hiện tiến trình khác đã cập nhật dữ liệu.
 
-Backend vẫn dùng tài khoản, phân quyền và dữ liệu nghiệp vụ demo. Có thể dùng Supabase ở chế độ demo, còn xác thực Supabase Auth và việc triển khai backend công khai là các hạng mục riêng.
+Backend vẫn hỗ trợ đọc và chuyển dữ liệu từ bản demo cũ. `DNGO_STORAGE=json` dùng file cục bộ. `DNGO_STORAGE=supabase` dùng cấu hình Supabase cũ với `SUPABASE_URL` và `SUPABASE_SECRET_KEY`. Để nhập một bản dữ liệu JSON cũ vào Firestore, đặt `DNGO_IMPORT_STATE_FILE` trước lần chạy đầu tiên của bộ dữ liệu. Backend chỉ nhập nếu `DNGO_FIREBASE_STATE_ID` chưa tồn tại. Đăng nhập trong ứng dụng tiếp tục dùng tài khoản demo của Node.js.
 
 ## Kiểm thử
 
 ```sh
 flutter test
-node --test test/mock_commerce_integration.cjs
+npm test
+```
+
+Để kiểm tra ghi đơn, khởi động lại, ngăn ghi đè và quy tắc truy cập trong Firestore Emulator, chạy lệnh sau với Firebase CLI.
+
+```sh
+firebase emulators:exec --only firestore --project demo-dngo "npm test"
 ```
 
 Để chạy cùng migration PostgreSQL và kiểm thử quyền SQL, rollback, mất phản hồi sau khi ghi và khởi động lại, cài PGlite trong thư mục tạm. Bài kiểm thử dùng PostgreSQL cục bộ và mô phỏng lớp HTTP của Supabase.

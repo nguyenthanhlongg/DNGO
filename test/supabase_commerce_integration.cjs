@@ -99,6 +99,7 @@ test('Supabase SQL persists real checkout across restarts and protects transacti
         SUPABASE_URL: `http://127.0.0.1:${restPort}`,
         SUPABASE_SECRET_KEY: projectKey,
         DNGO_SUPABASE_STATE_ID: stateId,
+        DNGO_STORAGE: 'supabase',
         DNGO_IMPORT_STATE_FILE: '',
         DNGO_STATE_FILE: ':memory:',
       },

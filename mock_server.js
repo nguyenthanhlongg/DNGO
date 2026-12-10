@@ -5,6 +5,7 @@ const path = require('path');
 const { randomUUID } = require('node:crypto');
 const { createCommerceStore, createFileCommerceStorage } = require('./mock_commerce_store');
 const { createSupabaseStore } = require('./mock_supabase_store');
+const { createFirebaseStore } = require('./mock_firebase_store');
 const { event, ensureHistory, activityFor, pending, statusOf, idOf, ownerOf, itemsOf } = require('./mock_order_activity');
 const { expandCatalog, catalogRevision, addedIngredientIds } = require('./mock_catalog');
 const { createMarketManager } = require('./mock_market_manager');
@@ -489,10 +490,35 @@ function restoreCommerce(data) {
 }
 
 const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
-const supabaseEnabled = Boolean(process.env.SUPABASE_URL || supabaseKey);
-const storage = supabaseEnabled
-  ? createSupabaseStore({ url: process.env.SUPABASE_URL, key: supabaseKey, id: process.env.DNGO_SUPABASE_STATE_ID })
-  : createFileCommerceStorage(stateFile);
+const storageName = process.env.DNGO_STORAGE || (
+  process.env.FIREBASE_PROJECT_ID ? 'firebase' :
+    process.env.SUPABASE_URL || supabaseKey ? 'supabase' :
+      stateFile ? 'json' : 'memory'
+);
+const cloudStorage = storageName === 'supabase' || storageName === 'firebase';
+
+function createStorage() {
+  switch (storageName) {
+    case 'firebase':
+      return createFirebaseStore({
+        projectId: process.env.FIREBASE_PROJECT_ID,
+        id: process.env.DNGO_FIREBASE_STATE_ID,
+      });
+    case 'supabase':
+      return createSupabaseStore({
+        url: process.env.SUPABASE_URL, key: supabaseKey, id: process.env.DNGO_SUPABASE_STATE_ID,
+      });
+    case 'json':
+      if (!stateFile) throw new Error('Chế độ json cần DNGO_STATE_FILE là một đường dẫn.');
+      return createFileCommerceStorage(stateFile);
+    case 'memory':
+      return null;
+    default:
+      throw new Error('DNGO_STORAGE phải là firebase, supabase, json hoặc memory.');
+  }
+}
+
+const storage = createStorage();
 const commerce = createCommerceStore(storage, commerceSnapshot, restoreCommerce);
 
 function writesCommerce(method, pathname) {
@@ -621,7 +647,7 @@ const server = http.createServer((req, res) => {
   let body = '';
   req.on('data', chunk => { body += chunk; });
   req.on('end', () => {
-    if (!supabaseEnabled) return dispatch();
+    if (!cloudStorage) return dispatch();
 
     commerce.run(() => {
       try {
@@ -644,7 +670,7 @@ const server = http.createServer((req, res) => {
 
     // ─── HEALTH ─────────────────────────────────────────────────
     if (pathname === '/' || pathname === '/health') {
-      return sendJson(res, 200, { status: 'ok', app: 'DNGO Demo Backend', storage: supabaseEnabled ? 'supabase' : stateFile ? 'json' : 'memory', time: new Date().toISOString() });
+      return sendJson(res, 200, { status: 'ok', app: 'DNGO Demo Backend', storage: storageName, time: new Date().toISOString() });
     }
 
     // ─── AUTH ────────────────────────────────────────────────────
@@ -1479,7 +1505,7 @@ const server = http.createServer((req, res) => {
 });
 
 async function start() {
-  await commerce.load(supabaseEnabled ? process.env.DNGO_IMPORT_STATE_FILE : undefined);
+  await commerce.load(cloudStorage ? process.env.DNGO_IMPORT_STATE_FILE : undefined);
   refreshSavedIngredientPhotos();
   for (const category of categories) {
     category.so_nguyen_lieu = ingredients.filter(item => item.category_id === category.category_id).length;

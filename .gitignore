@@ -57,3 +57,11 @@ app.*.map.json
 .env
 .env.*
 !.env.example
+
+# Node.js and local Firebase CLI artifacts
+/node_modules/
+/.firebase/
+/.firebaserc
+/firebase-debug*.log
+/firestore-debug.log
+/ui-debug.log

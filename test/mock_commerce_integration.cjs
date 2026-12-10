@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const { randomUUID } = require('node:crypto');
 const test = require('node:test');
 
 async function freePort() {
@@ -16,7 +17,7 @@ async function freePort() {
   return port;
 }
 
-async function fixture(t) {
+async function fixture(t, storageEnv = { DNGO_STORAGE: 'json' }) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'dngo-commerce-test-'));
   const state = path.join(directory, 'orders.json');
   const port = await freePort();
@@ -43,7 +44,7 @@ async function fixture(t) {
 
   async function start() {
     processHandle = spawn(process.execPath, [path.join(__dirname, '../mock_server.js')], {
-      env: { ...process.env, DNGO_HOST: '127.0.0.1', DNGO_PORT: String(port), DNGO_STATE_FILE: state },
+      env: { ...process.env, DNGO_HOST: '127.0.0.1', DNGO_PORT: String(port), DNGO_STATE_FILE: state, ...storageEnv },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     let stderr = '';
@@ -326,4 +327,44 @@ test('Recipe details return cooking steps and measured ingredients for the selec
   assert.ok(measure(ca, 'NLX-cam') && !measure(ca, 'NL07'));
   assert.ok(measure(goi, 'NLX-xoai-xanh') && measure(goi, 'NLX-heo-bung'));
   assert.ok(measure(bunDau, 'NLX-tac') && measure(bunDau, 'NLX-duong'));
+});
+
+
+test('Firestore preserves checkout and seller confirmation across restarts', {
+  skip: !process.env.FIRESTORE_EMULATOR_HOST && 'Requires the Firestore emulator',
+}, async t => {
+  const projectId = process.env.FIREBASE_PROJECT_ID || 'demo-dngo';
+  const id = 'checkout-' + randomUUID();
+  const api = await fixture(t, {
+    DNGO_STORAGE: 'firebase',
+    FIREBASE_PROJECT_ID: projectId,
+    DNGO_FIREBASE_STATE_ID: id,
+  });
+  assert.equal((await api.request('/health')).storage, 'firebase');
+  const initialStock = await api.stock();
+  await Promise.all([api.add(1), api.add(1)]);
+  const order = await api.place();
+  assert.equal(await api.stock(), initialStock - 2);
+  assert.equal((await api.cart()).items.length, 0);
+  await api.request('/api/seller/orders/' + order + '/confirm', { method: 'POST', token: api.seller });
+  await api.stop();
+
+  const { createFirebaseStore } = require('../mock_firebase_store');
+  const first = createFirebaseStore({ projectId, id });
+  const stale = createFirebaseStore({ projectId, id });
+  t.after(() => Promise.all([first.close(), stale.close()]));
+  const snapshot = await first.load();
+  await stale.load();
+  const stored = snapshot.orders.find(item => item.ma_don_hang === order);
+  assert.ok(stored.timeline.some(item => item.kind === 'confirmed'));
+  await first.save(snapshot);
+  await assert.rejects(stale.save(snapshot), /trạng thái Firestore/i);
+
+  const dbUrl = 'http://' + process.env.FIRESTORE_EMULATOR_HOST +
+    '/v1/projects/' + projectId + '/databases/(default)/documents/dngo_commerce/' + id;
+  assert.equal((await fetch(dbUrl)).status, 403, 'Direct clients must not read commerce data');
+
+  await api.start();
+  assert.equal(await api.stock(), initialStock - 2);
+  assert.equal((await api.detail(order)).tinh_trang_don_hang, 'da_xac_nhan');
 });
