@@ -41,7 +41,7 @@ function createCommerceStore(storage, snapshot, restore) {
 
   let reloadNeeded = false;
   async function load(importFile) {
-    if (!storage) return;
+    if (!storage) return false;
     const saved = await storage.load();
     if (saved) {
       apply(saved);
@@ -52,6 +52,16 @@ function createCommerceStore(storage, snapshot, restore) {
       await storage.save(current());
     }
     reloadNeeded = false;
+    return Boolean(saved || importFile);
+  }
+
+  async function initialize() {
+    try {
+      await storage.save(current());
+    } catch (error) {
+      // A second process may have seeded the same empty database first.
+      if (!await load()) throw error;
+    }
   }
 
   function rollback(previous, error) {
@@ -93,7 +103,7 @@ function createCommerceStore(storage, snapshot, restore) {
     return next;
   }
 
-  return { load, beforeResponse, run };
+  return { load, initialize, beforeResponse, run };
 }
 
 module.exports = { createCommerceStore, createFileCommerceStorage };

@@ -341,6 +341,13 @@ test('Firestore preserves checkout and seller confirmation across restarts', {
     DNGO_FIREBASE_STATE_ID: id,
   });
   assert.equal((await api.request('/health')).storage, 'firebase');
+  const { createFirebaseStore } = require('../mock_firebase_store');
+  const first = createFirebaseStore({ projectId, id });
+  const stale = createFirebaseStore({ projectId, id });
+  t.after(() => Promise.all([first.close(), stale.close()]));
+  const initialState = await first.load();
+  assert.ok(initialState.ingredients.some(item => item.ma_nguyen_lieu === 'NL01'));
+  assert.equal(initialState.cart.length, 0);
   const initialStock = await api.stock();
   await Promise.all([api.add(1), api.add(1)]);
   const order = await api.place();
@@ -349,10 +356,6 @@ test('Firestore preserves checkout and seller confirmation across restarts', {
   await api.request('/api/seller/orders/' + order + '/confirm', { method: 'POST', token: api.seller });
   await api.stop();
 
-  const { createFirebaseStore } = require('../mock_firebase_store');
-  const first = createFirebaseStore({ projectId, id });
-  const stale = createFirebaseStore({ projectId, id });
-  t.after(() => Promise.all([first.close(), stale.close()]));
   const snapshot = await first.load();
   await stale.load();
   const stored = snapshot.orders.find(item => item.ma_don_hang === order);

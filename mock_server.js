@@ -1505,7 +1505,7 @@ const server = http.createServer((req, res) => {
 });
 
 async function start() {
-  await commerce.load(cloudStorage ? process.env.DNGO_IMPORT_STATE_FILE : undefined);
+  const loaded = await commerce.load(cloudStorage ? process.env.DNGO_IMPORT_STATE_FILE : undefined);
   refreshSavedIngredientPhotos();
   for (const category of categories) {
     category.so_nguyen_lieu = ingredients.filter(item => item.category_id === category.category_id).length;
@@ -1513,6 +1513,7 @@ async function start() {
   for (const stall of stalls) stall.so_san_pham = (stallIngredients[stall.ma_gian_hang] || []).length;
   shipper.seedDemo();
   for (const order of orders) ensureHistory(order);
+  if (storageName === 'firebase' && !loaded) await commerce.initialize();
   server.listen(PORT, HOST, () => {
     console.log('\n🚀 ═══════════════════════════════════════════');
     console.log(`   DNGO Local Mock Backend chạy tại port ${PORT}`);
