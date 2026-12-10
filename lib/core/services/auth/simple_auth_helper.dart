@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../config/app_config.dart';
+import 'auth_session.dart';
 
 /// Helper đơn giản để xử lý đăng nhập với error handling và timeout
 /// 
@@ -19,7 +20,6 @@ class SimpleAuthHelper {
   static const int _timeoutSeconds = 30;
   
   // SharedPreferences keys
-  static const String _tokenKey = 'auth_token';
   static const String _userDataKey = 'user_data';
   static const String _isLoggedInKey = 'is_logged_in';
 }
@@ -80,32 +80,21 @@ Future<bool> logIn(BuildContext context, String username, String password) async
         
         // Save to SharedPreferences
         final prefs = await SharedPreferences.getInstance();
-        await prefs.setString(SimpleAuthHelper._tokenKey, token);
+        await saveSessionTokens(
+          token,
+          refreshToken: jsonData['refresh_token'] as String?,
+          expiresIn: jsonData['expires_in'] as int?,
+        );
+        final buyerId = userData['buyer_id'] as String?;
+        if (buyerId == null) {
+          await prefs.remove('buyer_id');
+        } else {
+          await prefs.setString('buyer_id', buyerId);
+        }
         await prefs.setString(SimpleAuthHelper._userDataKey, jsonEncode(userData));
         await prefs.setBool(SimpleAuthHelper._isLoggedInKey, true);
         // Lưu login_time để kiểm tra token expiration
         await prefs.setString('login_time', DateTime.now().toIso8601String());
-        
-        // Fetch buyer_id from /auth/me (buyer_id khác với user_id trong login response)
-        try {
-          final meResponse = await http.get(
-            Uri.parse(AppConfig.fullAuthMeUrl),
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $token',
-            },
-          ).timeout(const Duration(seconds: 10));
-          if (meResponse.statusCode == 200) {
-            final meData = jsonDecode(meResponse.body);
-            final buyerId = meData['data']?['buyer_id'] as String?;
-            if (buyerId != null && buyerId.isNotEmpty) {
-              await prefs.setString('buyer_id', buyerId);
-              print('[LOGIN] 🛒 buyer_id saved: $buyerId');
-            }
-          }
-        } catch (e) {
-          print('[LOGIN] ⚠️ Could not fetch buyer_id from /auth/me: $e');
-        }
         
         final userDisplayName = userData['ten_dang_nhap'] ?? username;
         print('[LOGIN] ✅ Success - username: $userDisplayName');
@@ -147,7 +136,7 @@ Future<bool> logIn(BuildContext context, String username, String password) async
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Sai tên đăng nhập hoặc mật khẩu!'),
+            content: Text('Sai email hoặc mật khẩu.'),
             backgroundColor: Colors.red,
             duration: Duration(seconds: 3),
             behavior: SnackBarBehavior.floating,
@@ -262,7 +251,7 @@ Future<void> logOut() async {
     final prefs = await SharedPreferences.getInstance();
     
     // Remove all auth data
-    await prefs.remove(SimpleAuthHelper._tokenKey);
+    await clearSessionTokens();
     await prefs.remove(SimpleAuthHelper._userDataKey);
     await prefs.remove(SimpleAuthHelper._isLoggedInKey);
     await prefs.remove('login_time');
@@ -290,7 +279,7 @@ Future<void> logOut() async {
 Future<bool> isLoggedIn() async {
   try {
     final prefs = await SharedPreferences.getInstance();
-    final hasToken = prefs.getString(SimpleAuthHelper._tokenKey) != null;
+    final hasToken = (await readSessionToken()) != null;
     final isLoggedIn = prefs.getBool(SimpleAuthHelper._isLoggedInKey) ?? false;
     return hasToken && isLoggedIn;
   } catch (e) {
@@ -305,8 +294,7 @@ Future<bool> isLoggedIn() async {
 /// - Future<String?> - Token nếu có, null nếu không có
 Future<String?> getToken() async {
   try {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(SimpleAuthHelper._tokenKey);
+    return readSessionToken();
   } catch (e) {
     print('[AUTH] ❌ Lỗi lấy token: $e');
     return null;

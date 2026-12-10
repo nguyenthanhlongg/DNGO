@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../utils/app_logger.dart';
+import 'auth/auth_session.dart';
 
 /// Service để lưu trữ dữ liệu cục bộ sử dụng SharedPreferences
 class LocalStorageService {
@@ -52,7 +53,7 @@ class LocalStorageService {
   /// Get authentication token
   Future<String?> getToken() async {
     try {
-      return prefs.getString(AppConfig.tokenKey);
+      return await readSessionToken();
     } catch (e) {
       AppLogger.error('Error getting token', e);
       return null;

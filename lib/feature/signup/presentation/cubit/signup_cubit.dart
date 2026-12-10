@@ -66,38 +66,12 @@ class SignUpCubit extends Cubit<SignUpState> {
     return null;
   }
 
-  /// Validate email hoặc username
   String? validateEmail(String? input) {
-    if (input == null || input.isEmpty) {
-      return 'Vui lòng nhập tên đăng nhập hoặc email';
+    final email = input?.trim() ?? '';
+    if (email.isEmpty) return 'Vui lòng nhập email';
+    if (email.length > 254 || !RegExp(r'^\S+@\S+\.\S+$').hasMatch(email)) {
+      return 'Email không hợp lệ';
     }
-    
-    // Cho phép cả username và email
-    // Username: ít nhất 3 ký tự, chỉ chứa chữ, số, gạch dưới, dấu chấm
-    // Email: phải có @ và domain
-    
-    if (input.length < 3) {
-      return 'Tên đăng nhập phải có ít nhất 3 ký tự';
-    }
-    
-    // Nếu có @, kiểm tra định dạng email
-    if (input.contains('@')) {
-      final emailRegex = RegExp(
-        r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$',
-      );
-      
-      if (!emailRegex.hasMatch(input)) {
-        return 'Email không hợp lệ';
-      }
-    } else {
-      // Nếu không có @, kiểm tra định dạng username
-      final usernameRegex = RegExp(r'^[a-zA-Z0-9._]+$');
-      
-      if (!usernameRegex.hasMatch(input)) {
-        return 'Tên đăng nhập chỉ chứa chữ, số, dấu chấm và gạch dưới';
-      }
-    }
-    
     return null;
   }
 
@@ -111,6 +85,7 @@ class SignUpCubit extends Cubit<SignUpState> {
       return 'Mật khẩu phải có ít nhất 6 ký tự';
     }
     
+    if (password.length > 128) return 'Mật khẩu chỉ được chứa tối đa 128 ký tự';
     return null;
   }
 

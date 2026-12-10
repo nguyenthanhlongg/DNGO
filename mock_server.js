@@ -6,6 +6,7 @@ const { randomUUID } = require('node:crypto');
 const { createCommerceStore, createFileCommerceStorage } = require('./mock_commerce_store');
 const { createSupabaseStore } = require('./mock_supabase_store');
 const { createFirebaseStore } = require('./mock_firebase_store');
+const { createFirebaseAuth, AuthFailure } = require('./mock_firebase_auth');
 const { event, ensureHistory, activityFor, pending, statusOf, idOf, ownerOf, itemsOf } = require('./mock_order_activity');
 const { expandCatalog, catalogRevision, addedIngredientIds } = require('./mock_catalog');
 const { createMarketManager } = require('./mock_market_manager');
@@ -387,17 +388,63 @@ function meta(list, page = 1, limit = 12) {
   return { page, limit, total: list.length, hasNext: list.length > limit };
 }
 
-function authenticatedDemoUser(req) {
+function authenticatedUser(req) {
+  if (req.firebaseProfile) return req.firebaseProfile;
+  if (!demoAllowed(req)) return null;
   if (shipper.session(req)?.active) return shipper.profile;
   if (marketManager.isAdmin(req) && !marketManager.currentSession(req).revoked) return users.admin;
   const bearer = req.headers.authorization || '';
+  if (firebaseAuth) {
+    if (bearer === 'Bearer ' + demoTokens.nguoimua) return users.nguoimua;
+    if (bearer === 'Bearer ' + demoTokens.nguoiban) return users.nguoiban;
+    return null;
+  }
   const key = /^Bearer dngo_local_([A-Za-z0-9+/=]+)(?:_\d+)?$/.exec(bearer)?.[1];
   const decoded = key && Buffer.from(key, 'base64').toString('utf8');
   return Object.hasOwn(users, decoded) ? users[decoded] : null;
 }
 
-function activeDemoUser(req) {
-  return authenticatedDemoUser(req) || users.nguoimua;
+function activeUser(req) {
+  return authenticatedUser(req) || (firebaseAuth ? null : users.nguoimua);
+}
+
+const demoTokens = { nguoimua: randomUUID(), nguoiban: randomUUID() };
+
+function demoAllowed(req) {
+  if (!firebaseAuth) return true;
+  if (process.env.DNGO_ENABLE_DEMO_AUTH !== '1' ||
+      !['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress)) return false;
+  const origin = req.headers.origin;
+  if (!origin) return true;
+  try {
+    return ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname);
+  } catch (_) {
+    return false;
+  }
+}
+
+function sellerStall(profile) {
+  if (!profile?.firebase_uid) return stalls.find(stall => stall.id === profile?.stall_id);
+  const existing = stalls.find(stall => stall.id === profile.stall_id);
+  return existing || {
+    id: profile.stall_id, ma_gian_hang: profile.stall_id,
+    ten_gian_hang: profile.ten_nguoi_dung, ma_cho: market.ma_cho, cho: market,
+    tinh_trang: 'dang_mo_cua', so_san_pham: 0, so_danh_gia: 0, rating: 0, danh_gia: 0,
+  };
+}
+
+function sellerOrderItems(order, stallId) {
+  return itemsOf(order).filter(item => (item.ma_gian_hang || item.stall_id ||
+    ingredients.find(entry => entry.ma_nguyen_lieu === item.ma_nguyen_lieu)?.ma_gian_hang) === stallId);
+}
+
+function sellerOrder(order, stallId) {
+  const items = sellerOrderItems(order, stallId);
+  const total = items.reduce((sum, item) => sum + Number(item.thanh_tien ??
+    Number(item.so_luong || 0) * Number(item.don_gia || item.gia_cuoi || 0)), 0);
+  const { reserved_stock, ...details } = order;
+  return { ...details, nguyen_lieu: items, chi_tiet_don_hang: items, items,
+    tong_tien: total, total_price: total, timeline: ensureHistory(order) };
 }
 
 function paginate(list, query) {
@@ -464,7 +511,9 @@ function refreshSavedIngredientPhotos() {
 }
 
 function commerceSnapshot() {
-  return { orders, cart: cartItems, orderIdCounter, ingredients, stallIngredients, catalogRevision, shipper: shipper.commerceSnapshot() };
+  return { orders, cart: cartItems, orderIdCounter, ingredients, stallIngredients, catalogRevision, shipper: shipper.commerceSnapshot(),
+    registeredStalls: stalls.filter(stall => stall.id.startsWith('GH-')),
+  };
 }
 
 function restoreCommerce(data) {
@@ -486,6 +535,10 @@ function restoreCommerce(data) {
       offers.push(...structuredClone(seeded.filter(item => !offerIds.has(item.ma_nguyen_lieu))));
     }
   }
+  for (let index = stalls.length - 1; index >= 0; index--) {
+    if (stalls[index].id.startsWith('GH-')) stalls.splice(index, 1);
+  }
+  stalls.push(...(data.registeredStalls || []));
   shipper.restoreCommerce(data.shipper);
 }
 
@@ -520,10 +573,15 @@ function createStorage() {
 
 const storage = createStorage();
 const commerce = createCommerceStore(storage, commerceSnapshot, restoreCommerce);
+const firebaseAuth = process.env.DNGO_AUTH === 'firebase' ? createFirebaseAuth({
+  projectId: process.env.FIREBASE_PROJECT_ID,
+  apiKey: process.env.FIREBASE_WEB_API_KEY,
+  emulatorHost: process.env.FIREBASE_AUTH_EMULATOR_HOST,
+}) : null;
 
 function writesCommerce(method, pathname) {
   if (method === 'GET') return false;
-  return /^\/api\/buyer\/cart(?:\/|$)/.test(pathname) ||
+  return pathname === '/api/seller/stall/status' || /^\/api\/buyer\/cart(?:\/|$)/.test(pathname) ||
     (method === 'DELETE' && /^\/api\/(?:buyer\/)?orders\/[^/]+$/.test(pathname)) ||
     /^\/api\/seller\/orders\/[^/]+\/(confirm|reject)$/.test(pathname) ||
     /^\/api\/seller\/(?:products|nguyen-lieu)(?:\/[^/]+)?$/.test(pathname) ||
@@ -563,10 +621,12 @@ function restoreReservedStock(order) {
   delete order.reserved_stock;
 }
 
-function addCartItem(offer, stall, quantity) {
+const ownsCartItem = (item, buyerId) => (item.buyer_id || 'BUYER_001') === buyerId;
+
+function addCartItem(offer, stall, quantity, buyerId) {
   const ingredientId = offer.ma_nguyen_lieu;
   const stallId = stall.ma_gian_hang;
-  const existing = cartItems.find(item => item.ingredient_id === ingredientId && item.stall_id === stallId);
+  const existing = cartItems.find(item => ownsCartItem(item, buyerId) && item.ingredient_id === ingredientId && item.stall_id === stallId);
   const price = Number(offer.gia_cuoi);
   if (existing) {
     existing.cart_quantity += quantity;
@@ -575,7 +635,7 @@ function addCartItem(offer, stall, quantity) {
     return;
   }
   cartItems.push({
-    cart_item_id: 'CI_' + randomUUID(), ingredient_id: ingredientId, ingredient_name: offer.ten_nguyen_lieu,
+    cart_item_id: 'CI_' + randomUUID(), buyer_id: buyerId, ingredient_id: ingredientId, ingredient_name: offer.ten_nguyen_lieu,
     stall_id: stallId, stall_name: stall.ten_gian_hang, ma_cho: stall.ma_cho, cart_quantity: quantity,
     price, line_total: price * quantity, unit: offer.don_vi_ban || offer.don_vi, hinh_anh: offer.hinh_anh,
   });
@@ -646,36 +706,83 @@ const server = http.createServer((req, res) => {
 
   let body = '';
   req.on('data', chunk => { body += chunk; });
-  req.on('end', () => {
-    if (!cloudStorage) return dispatch();
-
-    commerce.run(() => {
-      try {
-        dispatch();
-      } catch (error) {
-        if (!res.finishCommerce) throw error;
-        return sendJson(res, 500, { success: false, message: 'Không thể xử lý yêu cầu.' });
+  req.on('end', async () => {
+    try {
+      const bearer = /^Bearer ([^ ]+)$/.exec(req.headers.authorization || '')?.[1];
+      if (firebaseAuth && bearer?.split('.').length === 3) {
+        req.firebaseProfile = await firebaseAuth.verify(bearer);
       }
-      return res.commercePending;
-    }).catch(error => {
-      console.error('DNGO: lỗi truy cập dữ liệu:', error.message);
-      if (!res.headersSent) sendJson(res, 503, { success: false, message: 'Chưa thể đọc dữ liệu. Vui lòng thử lại.' });
-    });
+      if (cloudStorage && !pathname.startsWith('/api/auth/') && pathname !== '/api/user/profile') {
+        await commerce.run(async () => {
+          try {
+            await dispatch();
+          } catch (error) {
+            if (!res.finishCommerce) throw error;
+            await sendFailure(error);
+          }
+          return res.commercePending;
+        });
+      } else {
+        await dispatch();
+      }
+    } catch (error) {
+      if (!res.headersSent) await sendFailure(error);
+    }
   });
 
-  function dispatch() {
+  function sendFailure(error) {
+    if (error instanceof AuthFailure) {
+      return sendJson(res, error.status, { success: false, message: error.message });
+    }
+    console.error('DNGO: lỗi xử lý yêu cầu:', error.code || error.name);
+    return sendJson(res, 503, { success: false, message: 'Chưa thể xử lý yêu cầu. Vui lòng thử lại.' });
+  }
+
+  async function dispatch() {
     let j = {};
     try { if (body) j = JSON.parse(body); } catch (_) {}
+    const user = activeUser(req);
+    if (firebaseAuth) {
+      if (!demoAllowed(req) && (pathname.startsWith(shipper.prefix) || pathname.startsWith('/api/market-manager/'))) {
+        return sendJson(res, 403, { success: false, message: 'Vai trò này chỉ có trong bản demo cục bộ.' });
+      }
+      const buyerRoute = /^\/api\/(?:buyer\/cart|(?:buyer\/)?orders)(?:\/|$)/.test(pathname);
+      const sellerRoute = pathname.startsWith('/api/seller/');
+      const profileRoute = ['/api/auth/me', '/api/auth/profile', '/api/user/profile'].includes(pathname);
+      if ((buyerRoute || sellerRoute || profileRoute) && !user) {
+        return sendJson(res, 401, { success: false, message: 'Vui lòng đăng nhập.' });
+      }
+      if ((buyerRoute && user.role !== 'nguoi_mua') || (sellerRoute && user.role !== 'nguoi_ban')) {
+        return sendJson(res, 403, { success: false, message: 'Tài khoản không có quyền thực hiện thao tác này.' });
+      }
+    }
+    const buyerId = user?.buyer_id || 'BUYER_001';
+    const sellerStallId = user?.stall_id || 'GH01';
+    const sellerOrders = () => firebaseAuth
+      ? orders.filter(order => sellerOrderItems(order, sellerStallId).length > 0)
+      : orders;
+    const cart = () => cartItems.filter(item => ownsCartItem(item, buyerId));
     if (writesCommerce(req.method, pathname)) commerce.beforeResponse(res);
 
     // ─── HEALTH ─────────────────────────────────────────────────
     if (pathname === '/' || pathname === '/health') {
-      return sendJson(res, 200, { status: 'ok', app: 'DNGO Demo Backend', storage: storageName, time: new Date().toISOString() });
+      return sendJson(res, 200, { status: 'ok', app: 'DNGO Demo Backend', storage: storageName, auth: firebaseAuth ? 'firebase' : 'demo', time: new Date().toISOString() });
     }
 
     // ─── AUTH ────────────────────────────────────────────────────
     if (pathname === '/api/auth/login' && req.method === 'POST') {
-      const username = (j.ten_dang_nhap || j.username || '').trim().toLowerCase();
+      const input = j.ten_dang_nhap ?? j.username;
+      const username = typeof input === 'string' ? input.trim().toLowerCase() : '';
+      if (firebaseAuth) {
+        const demoAccount = Object.hasOwn(demoTokens, username) || ['admin', 'shipper'].includes(username);
+        if (!demoAccount || !demoAllowed(req)) return sendJson(res, 200, await firebaseAuth.login(j));
+        if (Object.hasOwn(demoTokens, username)) {
+          if ((j.mat_khau ?? j.password) !== 'demo123') {
+            return sendJson(res, 401, { success: false, message: 'Sai tên đăng nhập hoặc mật khẩu.' });
+          }
+          return sendJson(res, 200, { token: demoTokens[username], data: users[username] });
+        }
+      }
       if (username === 'shipper') return shipper.signIn(req, res, j);
       if (username === 'admin') {
         if (!marketManager.validPassword(j.mat_khau || j.password)) {
@@ -707,7 +814,12 @@ const server = http.createServer((req, res) => {
       return sendJson(res, 200, { token, data: userData });
     }
 
+    if (pathname === '/api/auth/refresh' && req.method === 'POST' && firebaseAuth) {
+      return sendJson(res, 200, await firebaseAuth.refresh(j.refresh_token));
+    }
+
     if (pathname === '/api/auth/register' && req.method === 'POST') {
+      if (firebaseAuth) return sendJson(res, 201, await firebaseAuth.register(j));
       const username = j.ten_dang_nhap || 'user_new';
       const role = j.role || 'nguoi_mua';
       return sendJson(res, 201, {
@@ -726,13 +838,13 @@ const server = http.createServer((req, res) => {
       if (marketManager.currentSession(req)?.revoked || shipper.session(req)?.active === false) {
         return sendJson(res, 401, { message: 'Phiên đăng nhập đã bị hủy.' });
       }
-      return sendJson(res, 200, { data: activeDemoUser(req) });
+      return sendJson(res, 200, { data: user });
     }
 
     if (pathname.startsWith(shipper.prefix)) return shipper.handle(req, res, pathname, q, j);
 
     if (['/api/buyer/notifications', '/api/seller/notifications'].includes(pathname) && req.method === 'GET') {
-      const user = authenticatedDemoUser(req);
+      const user = authenticatedUser(req);
       const buyer = pathname.includes('/buyer/');
       if (!user || user.role !== (buyer ? 'nguoi_mua' : 'nguoi_ban')) {
         return sendJson(res, 401, { success: false, message: 'Vui lòng đăng nhập đúng vai trò.' });
@@ -888,12 +1000,13 @@ const server = http.createServer((req, res) => {
     // ─── BUYER: CART ────────────────────────────────────────────
     if (pathname === '/api/buyer/cart' || pathname === '/api/buyer/cart/') {
       if (req.method === 'GET') {
-        const total = cartItems.reduce((s, it) => s + it.price * it.cart_quantity, 0);
+        const items = cart();
+        const total = items.reduce((sum, item) => sum + item.price * item.cart_quantity, 0);
         return sendJson(res, 200, {
           success: true,
-          cart_id: 'CART_001',
+          cart_id: buyerId === 'BUYER_001' ? 'CART_001' : 'CART_' + buyerId,
           total_amount: total,
-          items: cartItems
+          items
         });
       }
     }
@@ -908,26 +1021,27 @@ const server = http.createServer((req, res) => {
       if (!ing || !stall || !offer || !Number.isFinite(qty) || qty <= 0) {
         return sendJson(res, 400, { success: false, message: 'Mặt hàng hoặc số lượng không hợp lệ' });
       }
-      const inCart = cartItems.find(item => item.ingredient_id === ingId && item.stall_id === stallId)?.cart_quantity || 0;
+      const inCart = cart().find(item => item.ingredient_id === ingId && item.stall_id === stallId)?.cart_quantity || 0;
       if (offer.so_luong_ban != null && inCart + qty > Number(offer.so_luong_ban)) {
         return sendJson(res, 409, { success: false, message: 'Gian hàng không còn đủ số lượng.' });
       }
-      addCartItem(offer, stall, qty);
+      addCartItem(offer, stall, qty, buyerId);
       return sendJson(res, 200, { success: true, message: 'Thêm vào giỏ hàng thành công!' });
     }
 
     if (pathname === '/api/buyer/cart/checkout' && req.method === 'POST') {
       
       let recipientObj = j.recipient || {};
-      let recipientName = recipientObj.name || 'Nguyễn Văn Người Mua';
-      let recipientPhone = recipientObj.phone || '0912345678';
+      let recipientName = recipientObj.name || user?.ten_nguoi_dung || 'Nguyễn Văn Người Mua';
+      let recipientPhone = recipientObj.phone || user?.sdt || '0912345678';
       let recipientAddress = j.delivery_address || recipientObj.address || '123 Đường Hai Bà Trưng, Quận 1, TP.HCM';
 
       const selections = Array.isArray(j.selected_items) ? j.selected_items : [];
+      const accountCart = cart();
       const chosen = selections.length
-        ? cartItems.filter(item => selections.some(selection =>
+        ? accountCart.filter(item => selections.some(selection =>
             item.ingredient_id === selection.ingredient_id && item.stall_id === selection.stall_id))
-        : cartItems;
+        : accountCart;
       if (!chosen.length || (selections.length && chosen.length !== selections.length)) {
         return sendJson(res, 400, { success: false, message: 'Mặt hàng đã chọn không còn trong giỏ.' });
       }
@@ -978,7 +1092,7 @@ const server = http.createServer((req, res) => {
         }),
         reserved_stock: reservedStock,
         nguoi_mua: {
-          ma_nguoi_mua: activeDemoUser(req).buyer_id || 'BUYER_001',
+          ma_nguoi_mua: buyerId,
           ten_nguoi_dung: recipientName,
           sdt: recipientPhone
         },
@@ -1006,7 +1120,7 @@ const server = http.createServer((req, res) => {
         ma_thanh_toan: maThanhToan,
         tong_tien: total,
         items_checkout: orderItems.length,
-        items_remaining: cartItems.length,
+        items_remaining: cart().length,
         message: 'Đặt hàng thành công!'
       });
     }
@@ -1060,21 +1174,20 @@ const server = http.createServer((req, res) => {
       });
     }
 
-    // DELETE cart item: /api/buyer/cart/{cart_item_id}
-    const cartItemMatch = pathname.match(/^\/api\/buyer\/cart\/([^\/]+)$/);
-    if (cartItemMatch && req.method === 'DELETE') {
-      const itemId = cartItemMatch[1];
-      cartItems = cartItems.filter(c => c.cart_item_id !== itemId);
-      return sendJson(res, 200, { success: true, message: 'Đã xóa khỏi giỏ hàng' });
-    }
-
-    // PUT update cart item qty
-    if (cartItemMatch && req.method === 'PUT') {
-      const itemId = cartItemMatch[1];
-      const item = cartItems.find(c => c.cart_item_id === itemId);
+    const cartItemMatch = pathname.match(/^\/api\/buyer\/cart\/([^/]+)$/);
+    if ((pathname === '/api/buyer/cart' || cartItemMatch) &&
+        ['PUT', 'DELETE'].includes(req.method)) {
+      const item = cart().find(entry => cartItemMatch
+        ? entry.cart_item_id === cartItemMatch[1]
+        : entry.ingredient_id === q.ingredient_id && entry.stall_id === q.stall_id);
+      if (!item) return sendJson(res, 404, { success: false, message: 'Không tìm thấy sản phẩm trong giỏ.' });
+      if (req.method === 'DELETE') {
+        cartItems = cartItems.filter(entry => entry !== item);
+        return sendJson(res, 200, { success: true, message: 'Đã xóa khỏi giỏ hàng' });
+      }
       const quantity = Number(j.cart_quantity);
-      const offer = item && offerFor(item.ingredient_id, item.stall_id);
-      if (!item || !offer || !Number.isFinite(quantity) || quantity <= 0) {
+      const offer = offerFor(item.ingredient_id, item.stall_id);
+      if (!offer || !Number.isFinite(quantity) || quantity <= 0) {
         return sendJson(res, 400, { success: false, message: 'Sản phẩm hoặc số lượng không hợp lệ.' });
       }
       if (offer.so_luong_ban != null && quantity > Number(offer.so_luong_ban)) {
@@ -1088,16 +1201,17 @@ const server = http.createServer((req, res) => {
     // ─── BUYER: ORDERS ──────────────────────────────────────────
     if (pathname === '/api/buyer/orders' || pathname === '/api/orders') {
       if (req.method === 'GET') {
-        return sendJson(res, 200, { success: true, data: orders, meta: meta(orders, 1, 10) });
+        const ownOrders = firebaseAuth ? orders.filter(order => ownerOf(order) === buyerId) : orders;
+        return sendJson(res, 200, { success: true, ...paginate(ownOrders, q) });
       }
     }
 
     const orderDetailMatch = pathname.match(/^\/api\/orders\/([^\/]+)$/) || pathname.match(/^\/api\/buyer\/orders\/([^\/]+)$/);
     if (orderDetailMatch && req.method === 'GET') {
       const id = orderDetailMatch[1];
-      const order = orders.find(item => idOf(item) === id);
+      const order = orders.find(item => idOf(item) === id && (!firebaseAuth || ownerOf(item) === buyerId));
       if (!order) return sendJson(res, 404, { success: false, message: 'Không tìm thấy đơn hàng.' });
-      const buyer = authenticatedDemoUser(req);
+      const buyer = authenticatedUser(req);
       const data = orderForBuyer(order);
       data.can_cancel = data.can_cancel && ownerOf(order) === buyer?.buyer_id;
       return sendJson(res, 200, { success: true, order: data, data, ma_don_hang: id,
@@ -1105,7 +1219,7 @@ const server = http.createServer((req, res) => {
     }
 
     if (orderDetailMatch && req.method === 'DELETE') {
-      const buyer = authenticatedDemoUser(req);
+      const buyer = authenticatedUser(req);
       if (!buyer || buyer.role !== 'nguoi_mua') {
         return sendJson(res, 401, { success: false, message: 'Vui lòng đăng nhập với vai trò người mua.' });
       }
@@ -1125,7 +1239,7 @@ const server = http.createServer((req, res) => {
         const offer = offerFor(item.ma_nguyen_lieu, stallId);
         const stall = stalls.find(entry => entry.ma_gian_hang === stallId);
         if (!offer || !stall || !Number.isFinite(Number(item.so_luong)) || Number(item.so_luong) <= 0) continue;
-        addCartItem(offer, stall, Number(item.so_luong));
+        addCartItem(offer, stall, Number(item.so_luong), buyer.buyer_id);
         restored++;
       }
       const reason = typeof j.reason === 'string' ? j.reason.trim().slice(0, 200) : '';
@@ -1138,14 +1252,14 @@ const server = http.createServer((req, res) => {
     // ─── SELLER: ORDERS & SYNC ──────────────────────────────────
     if (pathname === '/api/seller/orders') {
       const statusFilter = q.status;
-      let filtered = orders;
+      let filtered = sellerOrders();
       if (statusFilter) {
         const statuses = ['da_giao', 'hoan_tat'].includes(statusFilter) ? ['da_giao', 'hoan_tat'] : [statusFilter];
-        filtered = orders.filter(o => statuses.includes(o.order_status) || statuses.includes(o.tinh_trang_don_hang));
+        filtered = filtered.filter(o => statuses.includes(o.order_status) || statuses.includes(o.tinh_trang_don_hang));
       }
       return sendJson(res, 200, {
         success: true,
-        data: filtered.map(order => ({ ...order, timeline: ensureHistory(order) })),
+        data: filtered.map(order => firebaseAuth ? sellerOrder(order, sellerStallId) : { ...order, timeline: ensureHistory(order) }),
         meta: meta(filtered, 1, 50)
       });
     }
@@ -1154,7 +1268,7 @@ const server = http.createServer((req, res) => {
     const sellerOrderConfirmMatch = pathname.match(/^\/api\/seller\/orders\/([^\/]+)\/confirm$/);
     if (sellerOrderConfirmMatch && req.method === 'POST') {
       const id = sellerOrderConfirmMatch[1];
-      const ord = orders.find(o => o.order_id === id || o.ma_don_hang === id);
+      const ord = sellerOrders().find(order => idOf(order) === id);
       if (!ord || !['chua_xac_nhan', 'cho_xac_nhan', 'pending'].includes(ord.order_status || ord.tinh_trang_don_hang)) {
         return sendJson(res, 409, { success: false, message: 'Đơn hàng không còn ở trạng thái chờ xác nhận.' });
       }
@@ -1194,7 +1308,7 @@ const server = http.createServer((req, res) => {
     const sellerOrderRejectMatch = pathname.match(/^\/api\/seller\/orders\/([^\/]+)\/reject$/);
     if (sellerOrderRejectMatch && req.method === 'POST') {
       const id = sellerOrderRejectMatch[1];
-      const ord = orders.find(o => o.order_id === id || o.ma_don_hang === id);
+      const ord = sellerOrders().find(order => idOf(order) === id);
       if (!ord || !['chua_xac_nhan', 'cho_xac_nhan', 'pending'].includes(ord.order_status || ord.tinh_trang_don_hang)) {
         return sendJson(res, 409, { success: false, message: 'Đơn hàng không còn ở trạng thái chờ xác nhận.' });
       }
@@ -1222,9 +1336,10 @@ const server = http.createServer((req, res) => {
     const sellerOrderDetailMatch = pathname.match(/^\/api\/seller\/orders\/([^\/]+)$/);
     if (sellerOrderDetailMatch) {
       const id = sellerOrderDetailMatch[1];
-      const ord = orders.find(o => o.order_id === id || o.ma_don_hang === id) || orders[0];
+      const ord = sellerOrders().find(order => idOf(order) === id);
+      if (!ord) return sendJson(res, 404, { success: false, message: 'Không tìm thấy đơn hàng.' });
       if (req.method === 'GET') {
-        return sendJson(res, 200, { success: true, data: ord });
+        return sendJson(res, 200, { success: true, data: firebaseAuth ? sellerOrder(ord, sellerStallId) : ord });
       }
       if (req.method === 'PUT') {
         return sendJson(res, 200, { success: true, message: 'Cập nhật trạng thái thành công' });
@@ -1237,7 +1352,7 @@ const server = http.createServer((req, res) => {
     if ((pathname === '/api/seller/products' || pathname === '/api/seller/nguyen-lieu') && req.method === 'GET') {
       // Filter by category if query param provided
       const maNhom = q.ma_nhom_nguyen_lieu || q.category_id;
-      let list = stallIngredients['GH01'] || [];
+      let list = stallIngredients[sellerStallId] || [];
       if (maNhom) {
         list = list.filter(item => item.ma_nhom_nguyen_lieu === maNhom);
       }
@@ -1245,7 +1360,7 @@ const server = http.createServer((req, res) => {
       const limit = parseInt(q.limit || '12', 10);
       return sendJson(res, 200, {
         success: true,
-        data: list.map(item => ({ ...item, ma_gian_hang: 'GH01', stall_id: 'GH01' })),
+        data: list.map(item => ({ ...item, ma_gian_hang: sellerStallId, stall_id: sellerStallId })),
         meta: { page, limit, total: list.length, hasNext: false }
       });
     }
@@ -1253,7 +1368,7 @@ const server = http.createServer((req, res) => {
     // POST /api/seller/products  — thêm sản phẩm mới
     if ((pathname === '/api/seller/products' || pathname === '/api/seller/nguyen-lieu') && req.method === 'POST') {
       const body = j;
-      const maNL = body.ma_nguyen_lieu || ('NL' + Date.now());
+      const maNL = user?.firebase_uid ? 'NL-' + randomUUID() : body.ma_nguyen_lieu || ('NL' + Date.now());
       // Tìm tên nguyên liệu từ danh sách ingredients gốc
       const baseIng = ingredients.find(i => i.ma_nguyen_lieu === body.ma_nguyen_lieu);
       const tenNL = baseIng ? baseIng.ten_nguyen_lieu : (body.ten_nguyen_lieu || maNL);
@@ -1270,7 +1385,7 @@ const server = http.createServer((req, res) => {
         don_vi_ban: body.don_vi_ban || 'Kg',
         ma_nhom_nguyen_lieu: maNhomNL,
         ten_nhom_nguyen_lieu: tenNhom,
-        ma_gian_hang: 'GH01', stall_id: 'GH01',
+        ma_gian_hang: sellerStallId, stall_id: sellerStallId,
         gia_goc: giaGoc,
         gia_cuoi: giaCuoi,
         so_luong_ban: parseInt(body.so_luong_ban || 0, 10),
@@ -1281,8 +1396,11 @@ const server = http.createServer((req, res) => {
         thoi_gian_bat_dau_giam: body.thoi_gian_bat_dau_giam || null,
         thoi_gian_ket_thuc_giam: body.thoi_gian_ket_thuc_giam || null,
       };
-      if (!stallIngredients['GH01']) stallIngredients['GH01'] = [];
-      stallIngredients['GH01'].push(newItem);
+      if (user?.firebase_uid && !stalls.some(stall => stall.id === sellerStallId)) {
+        stalls.push(sellerStall(user));
+      }
+      if (!stallIngredients[sellerStallId]) stallIngredients[sellerStallId] = [];
+      stallIngredients[sellerStallId].push(newItem);
       // Also push to global ingredients so buyer side sees it
       ingredients.push(Object.assign({}, newItem, { id: maNL, so_gian_hang: 1 }));
       return sendJson(res, 201, { success: true, message: 'Thêm sản phẩm thành công', data: newItem });
@@ -1293,7 +1411,7 @@ const server = http.createServer((req, res) => {
     if (sellerProductUpdateMatch && (req.method === 'PATCH' || req.method === 'PUT')) {
       const pid = sellerProductUpdateMatch[1];
       const body = j;
-      const ghList = stallIngredients['GH01'] || [];
+      const ghList = stallIngredients[sellerStallId] || [];
       const idx = ghList.findIndex(i => i.ma_nguyen_lieu === pid);
       if (idx !== -1) {
         const old = ghList[idx];
@@ -1312,9 +1430,9 @@ const server = http.createServer((req, res) => {
           thoi_gian_bat_dau_giam: body.thoi_gian_bat_dau_giam || old.thoi_gian_bat_dau_giam || null,
           thoi_gian_ket_thuc_giam: body.thoi_gian_ket_thuc_giam || old.thoi_gian_ket_thuc_giam || null,
         });
-        stallIngredients['GH01'][idx] = updated;
+        stallIngredients[sellerStallId][idx] = updated;
         // Sync to global ingredients
-        const gIdx = ingredients.findIndex(i => i.ma_nguyen_lieu === pid);
+        const gIdx = ingredients.findIndex(i => i.ma_nguyen_lieu === pid && (!firebaseAuth || i.ma_gian_hang === sellerStallId));
         if (gIdx !== -1) {
           ingredients[gIdx] = Object.assign({}, ingredients[gIdx], updated);
         }
@@ -1327,10 +1445,10 @@ const server = http.createServer((req, res) => {
     const sellerProductDeleteMatch = pathname.match(/^\/api\/seller\/products\/([^/]+)$/);
     if (sellerProductDeleteMatch && req.method === 'DELETE') {
       const pid = sellerProductDeleteMatch[1];
-      if (stallIngredients['GH01']) {
-        stallIngredients['GH01'] = stallIngredients['GH01'].filter(i => i.ma_nguyen_lieu !== pid);
+      if (stallIngredients[sellerStallId]) {
+        stallIngredients[sellerStallId] = stallIngredients[sellerStallId].filter(i => i.ma_nguyen_lieu !== pid);
       }
-      const gIdx = ingredients.findIndex(i => i.ma_nguyen_lieu === pid);
+      const gIdx = ingredients.findIndex(i => i.ma_nguyen_lieu === pid && (!firebaseAuth || i.ma_gian_hang === sellerStallId));
       if (gIdx !== -1) ingredients.splice(gIdx, 1);
       return sendJson(res, 200, { success: true, message: 'Xóa sản phẩm thành công' });
     }
@@ -1383,14 +1501,14 @@ const server = http.createServer((req, res) => {
       while (current <= end && days.length < 32) {
         const dateStr = current.toISOString().substring(0, 10);
         // Kiểm tra xem ngày này có đơn hàng thực tế không
-        const dayOrders = orders.filter(o => o.order_status !== 'da_huy' && (o.ngay_tao || '').startsWith(dateStr));
-        const daySum = dayOrders.reduce((sum, o) => sum + (o.tong_tien || 0), 0);
-        const revenue = daySum > 0 ? daySum : sampleDailyAmounts[dayIdx % sampleDailyAmounts.length];
+        const dayOrders = sellerOrders().filter(o => o.order_status !== 'da_huy' && (o.ngay_tao || '').startsWith(dateStr));
+        const daySum = dayOrders.reduce((sum, order) => sum + (firebaseAuth ? sellerOrder(order, sellerStallId).tong_tien : order.tong_tien || 0), 0);
+        const revenue = firebaseAuth ? daySum : (daySum || sampleDailyAmounts[dayIdx % sampleDailyAmounts.length]);
 
         days.push({
           ngay: dateStr,
           doanh_thu: revenue,
-          so_don_hang: dayOrders.length > 0 ? dayOrders.length : Math.max(1, Math.floor(revenue / 200000))
+          so_don_hang: firebaseAuth ? dayOrders.length : dayOrders.length || Math.max(1, Math.floor(revenue / 200000))
         });
 
         calculatedTotal += revenue;
@@ -1400,12 +1518,13 @@ const server = http.createServer((req, res) => {
 
       if (days.length === 0) {
         const todayKey = new Date().toISOString().substring(0, 10);
-        days.push({ ngay: todayKey, doanh_thu: 1250000, so_don_hang: 5 });
-        calculatedTotal = 1250000;
+        days.push({ ngay: todayKey, doanh_thu: firebaseAuth ? 0 : 1250000, so_don_hang: firebaseAuth ? 0 : 5 });
+        calculatedTotal = days[0].doanh_thu;
       }
 
       return sendJson(res, 200, {
         success: true,
+        stall_id: sellerStallId,
         tong_doanh_thu: calculatedTotal,
         chi_tiet: days,
         data: {
@@ -1413,24 +1532,24 @@ const server = http.createServer((req, res) => {
           today: days[days.length - 1].doanh_thu,
           this_week: calculatedTotal,
           this_month: calculatedTotal * 3,
-          total_orders: orders.length,
+          total_orders: sellerOrders().length,
           chi_tiet: days
         }
       });
     }
 
     if (pathname === '/api/seller/stall/status' && req.method === 'PATCH') {
-      const stallId = activeDemoUser(req).stall_id || 'GH01';
-      const stall = stalls.find(item => item.id === stallId);
+      const stall = sellerStall(user) || (!firebaseAuth ? stalls[0] : null);
       if (!stall || !['mo_cua', 'dong_cua'].includes(j.status)) {
         return sendJson(res, 400, { success: false, message: 'Trạng thái gian hàng không hợp lệ' });
       }
+      if (!stalls.some(item => item.id === stall.id)) stalls.push(stall);
       setStallStatus(stall, j.status === 'mo_cua' ? 'dang_mo_cua' : 'tam_nghi');
       return sendJson(res, 200, { success: true, message: 'Cập nhật trạng thái gian hàng thành công' });
     }
 
     if (pathname === '/api/seller/stall' || pathname === '/api/seller/gian-hang') {
-      return sendJson(res, 200, { success: true, data: stalls[0] });
+      return sendJson(res, 200, { success: true, data: sellerStall(user) || (!firebaseAuth ? stalls[0] : null) });
     }
 
     if (pathname.startsWith('/api/seller/nguyen-lieu') && req.method === 'POST') {
@@ -1483,16 +1602,19 @@ const server = http.createServer((req, res) => {
 
     // ─── USER PROFILE ────────────────────────────────────────────
     if (pathname === '/api/auth/profile' || pathname === '/api/user/profile') {
-      const profile = activeDemoUser(req);
+      let profile = user;
       if (req.method === 'PUT' || req.method === 'PATCH') {
         const fields = [
           ['user_name', 'ten_nguoi_dung'], ['phone', 'sdt'], ['address', 'dia_chi'],
           ['gender', 'gioi_tinh'], ['bank_account', 'so_tai_khoan'], ['bank_name', 'ngan_hang'],
           ['weight', 'can_nang'], ['height', 'chieu_cao'],
         ];
+        const updates = {};
         for (const [field, alias] of fields) {
-          if (j[field] != null) profile[field] = profile[alias] = j[field];
+          if (['string', 'number'].includes(typeof j[field])) updates[field] = updates[alias] = j[field];
         }
+        if (profile.firebase_uid && Object.keys(updates).length) profile = await firebaseAuth.updateProfile(profile, updates);
+        else Object.assign(profile, updates);
         return sendJson(res, 200, { success: true, message: 'Cập nhật hồ sơ thành công', data: profile });
       }
       return sendJson(res, 200, { success: true, data: profile });

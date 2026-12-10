@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
-import '../config/app_config.dart';
 import '../utils/app_logger.dart';
 import 'local_storage_service.dart';
 import 'auth/auth_service.dart';
+import 'auth/auth_session.dart';
 
 /// Interceptor để xử lý request/response và thêm token vào header
 class NetworkInterceptor extends Interceptor {
@@ -37,10 +37,7 @@ class NetworkInterceptor extends Interceptor {
   }
 
   @override
-  void onResponse(
-    Response response,
-    ResponseInterceptorHandler handler,
-  ) {
+  void onResponse(Response response, ResponseInterceptorHandler handler) {
     // Log response
     AppLogger.logResponse(
       response.statusCode ?? 0,
@@ -52,10 +49,7 @@ class NetworkInterceptor extends Interceptor {
   }
 
   @override
-  void onError(
-    DioException err,
-    ErrorInterceptorHandler handler,
-  ) async {
+  void onError(DioException err, ErrorInterceptorHandler handler) async {
     // Log error
     AppLogger.logApiError(
       err.requestOptions.method,
@@ -64,7 +58,8 @@ class NetworkInterceptor extends Interceptor {
     );
 
     // Handle 401 Unauthorized - Token expired
-    if (err.response?.statusCode == 401) {
+    if (err.response?.statusCode == 401 &&
+        err.requestOptions.headers['Authorization'] is String) {
       // Try to refresh token
       final refreshed = await _refreshToken(err.requestOptions);
       if (refreshed) {
@@ -75,8 +70,8 @@ class NetworkInterceptor extends Interceptor {
         } catch (e) {
           // If retry fails, continue with error
         }
-      } else {
-        // Refresh failed or not available - Logout
+      } else if (await readSessionToken() == null &&
+          await _localStorageService.getRefreshToken() == null) {
         await _authService.handleUnauthorized();
       }
     }
@@ -84,41 +79,14 @@ class NetworkInterceptor extends Interceptor {
     handler.next(err);
   }
 
-  /// Refresh token and retry request
   Future<bool> _refreshToken(RequestOptions options) async {
-    try {
-      final refreshToken = await _localStorageService.getRefreshToken();
-      if (refreshToken == null || refreshToken.isEmpty) {
-        return false;
-      }
-
-      // Call refresh token API
-      final dio = Dio();
-      final response = await dio.post(
-        AppConfig.instance.getApiUrl('/auth/refresh'),
-        data: {'refresh_token': refreshToken},
-      );
-
-      if (response.statusCode == 200) {
-        final newToken = response.data['access_token'] as String?;
-        final newRefreshToken = response.data['refresh_token'] as String?;
-
-        if (newToken != null) {
-          await _localStorageService.saveToken(newToken);
-          if (newRefreshToken != null) {
-            await _localStorageService.saveRefreshToken(newRefreshToken);
-          }
-          
-          // Update token in failed request
-          options.headers['Authorization'] = 'Bearer $newToken';
-          return true;
-        }
-      }
-
-      return false;
-    } catch (e) {
-      AppLogger.error('Failed to refresh token', e);
-      return false;
-    }
+    final authorization = options.headers['Authorization'] as String;
+    if (!authorization.startsWith('Bearer ')) return false;
+    final token = await readSessionToken(
+      rejectedToken: authorization.substring(7),
+    );
+    if (token == null) return false;
+    options.headers['Authorization'] = 'Bearer $token';
+    return true;
   }
 }

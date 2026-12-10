@@ -43,7 +43,21 @@ Node.js truy cập Firestore bằng **Firebase Admin SDK**. Flutter tiếp tục
 
 Đơn hàng, giỏ hàng, nguyên liệu và tồn kho nằm trong các bộ sưu tập con của `dngo_commerce/demo`. Checkout ghi đơn, cập nhật giỏ và tồn kho trong một giao dịch Firestore. Mỗi lần ghi có mã revision để phát hiện tiến trình khác đã cập nhật dữ liệu.
 
-Backend vẫn hỗ trợ đọc và chuyển dữ liệu từ bản demo cũ. `DNGO_STORAGE=json` dùng file cục bộ. `DNGO_STORAGE=supabase` dùng cấu hình Supabase cũ với `SUPABASE_URL` và `SUPABASE_SECRET_KEY`. Để nhập một bản dữ liệu JSON cũ vào Firestore, đặt `DNGO_IMPORT_STATE_FILE` trước lần chạy đầu tiên của bộ dữ liệu. Backend chỉ nhập nếu `DNGO_FIREBASE_STATE_ID` chưa tồn tại. Đăng nhập trong ứng dụng tiếp tục dùng tài khoản demo của Node.js.
+Backend vẫn hỗ trợ đọc và chuyển dữ liệu từ bản demo cũ. `DNGO_STORAGE=json` dùng file cục bộ. `DNGO_STORAGE=supabase` dùng cấu hình Supabase cũ với `SUPABASE_URL` và `SUPABASE_SECRET_KEY`. Để nhập một bản dữ liệu JSON cũ vào Firestore, đặt `DNGO_IMPORT_STATE_FILE` trước lần chạy đầu tiên của bộ dữ liệu. Backend chỉ nhập nếu `DNGO_FIREBASE_STATE_ID` chưa tồn tại.
+
+## Đăng ký và đăng nhập bằng Firebase Authentication
+
+Bật **Email/Password** trong Authentication của project Firebase. Trong **Project settings**, đăng ký một ứng dụng Web và lấy giá trị `apiKey` của ứng dụng. Thêm các biến dưới đây vào `.env` trên máy chạy backend.
+
+```dotenv
+DNGO_AUTH=firebase
+FIREBASE_PROJECT_ID=your-firebase-project-id
+FIREBASE_WEB_API_KEY=your-firebase-web-api-key
+```
+
+Chạy backend bằng `node --env-file=.env mock_server.js`. Người mua và người bán đăng ký bằng email và mật khẩu. Node.js xác minh phiên Firebase và đọc vai trò từ hồ sơ `dngo_users/{uid}` trong Cloud Firestore. Giỏ hàng và đơn hàng gắn với UID Firebase.
+
+Đặt `DNGO_ENABLE_DEMO_AUTH=1` để tiếp tục dùng các tài khoản demo qua localhost. Đăng ký bằng email sẽ tạo một UID mới trong Firebase.
 
 ## Kiểm thử
 
@@ -55,7 +69,7 @@ npm test
 Để kiểm tra ghi đơn, khởi động lại, ngăn ghi đè và quy tắc truy cập trong Firestore Emulator, chạy lệnh sau với Firebase CLI.
 
 ```sh
-firebase emulators:exec --only firestore --project demo-dngo "npm test"
+firebase emulators:exec --only auth,firestore --project demo-dngo "npm test"
 ```
 
 Để chạy cùng migration PostgreSQL và kiểm thử quyền SQL, rollback, mất phản hồi sau khi ghi và khởi động lại, cài PGlite trong thư mục tạm. Bài kiểm thử dùng PostgreSQL cục bộ và mô phỏng lớp HTTP của Supabase.

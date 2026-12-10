@@ -9,6 +9,7 @@ import '../../models/user_model.dart';
 import '../../utils/app_logger.dart';
 import '../local_storage_service.dart';
 import 'auth_response.dart';
+import 'auth_session.dart';
 
 /// Service xử lý authentication với API
 class AuthService {
@@ -52,10 +53,6 @@ class AuthService {
         'dia_chi': diaChi,
       });
 
-      if (AppConfig.enableApiLogging) {
-        AppLogger.info('📤 [AUTH] Request body: $body');
-      }
-
       // Send POST request
       final response = await _client.post(
         Uri.parse(registerUrl),
@@ -74,7 +71,6 @@ class AuthService {
 
       if (AppConfig.enableApiLogging) {
         AppLogger.info('📥 [AUTH] Response status: ${response.statusCode}');
-        AppLogger.info('📥 [AUTH] Response body: ${response.body}');
       }
 
       // Handle response
@@ -85,7 +81,6 @@ class AuthService {
 
         if (AppConfig.enableApiLogging) {
           AppLogger.info('✅ [AUTH] Đăng ký thành công');
-          AppLogger.info('🎫 [AUTH] Token: ${authResponse.token}');
           AppLogger.info('👤 [AUTH] User: ${authResponse.data.tenDangNhap}');
         }
 
@@ -96,7 +91,7 @@ class AuthService {
       } else if (response.statusCode == 409) {
         // Conflict - username already exists
         AppLogger.warning('❌ [AUTH] Đăng ký thất bại - Tên đăng nhập đã tồn tại');
-        throw ConflictException(message: 'Tên đăng nhập đã tồn tại!');
+        throw ConflictException(message: 'Email đã được đăng ký.');
       } else if (response.statusCode == 400) {
         // Bad request - invalid data
         AppLogger.warning('❌ [AUTH] Đăng ký thất bại - Dữ liệu không hợp lệ');
@@ -146,10 +141,6 @@ class AuthService {
         'mat_khau': password,
       });
 
-      if (AppConfig.enableApiLogging) {
-        AppLogger.info('📤 [AUTH] Request body (JSON): $body');
-      }
-
       // Gửi POST request dưới dạng JSON
       final response = await _client.post(
         Uri.parse(loginUrl),
@@ -168,7 +159,6 @@ class AuthService {
 
       if (AppConfig.enableApiLogging) {
         AppLogger.info('📥 [AUTH] Response status: ${response.statusCode}');
-        AppLogger.info('📥 [AUTH] Response body: ${response.body}');
       }
 
       // Handle response
@@ -179,7 +169,6 @@ class AuthService {
 
         if (AppConfig.enableApiLogging) {
           AppLogger.info('✅ [AUTH] Đăng nhập thành công');
-          AppLogger.info('🎫 [AUTH] Token: ${authResponse.token}');
           AppLogger.info('👤 [AUTH] User: ${authResponse.data.tenDangNhap}');
         }
 
@@ -224,7 +213,12 @@ class AuthService {
     }
 
     // Save token
-    await _localStorage.setString('auth_token', authResponse.token);
+    await saveSessionTokens(
+      authResponse.token,
+      refreshToken: authResponse.refreshToken,
+      expiresIn: authResponse.expiresIn,
+    );
+    await _localStorage.remove('buyer_id');
 
     // Save user data as JSON string
     final userData = jsonEncode(authResponse.data.toJson());
@@ -246,7 +240,7 @@ class AuthService {
 
   /// Lấy token đã lưu
   Future<String?> getToken() async {
-    return _localStorage.getString('auth_token');
+    return readSessionToken();
   }
 
   /// Lấy user data đã lưu
@@ -277,6 +271,8 @@ class AuthService {
 
   /// Kiểm tra token có hết hạn không
   Future<bool> isTokenExpired() async {
+    if (await _localStorage.getRefreshToken() != null) return false;
+    if (await getToken() == null) return true;
     final loginTimeString = _localStorage.getString('login_time');
     if (loginTimeString == null) return true;
 
@@ -340,7 +336,6 @@ class AuthService {
 
       if (AppConfig.enableApiLogging) {
         AppLogger.info('📥 [AUTH] Response status: ${response.statusCode}');
-        AppLogger.info('📥 [AUTH] Response body: ${response.body}');
       }
 
       if (response.statusCode == 200) {
@@ -379,7 +374,8 @@ class AuthService {
       AppLogger.info('🚪 [AUTH] Đang đăng xuất...');
     }
 
-    await _localStorage.remove('auth_token');
+    await clearSessionTokens();
+    await _localStorage.remove('buyer_id');
     await _localStorage.remove('user_data');
     await _localStorage.remove('is_logged_in');
     await _localStorage.remove('login_time');

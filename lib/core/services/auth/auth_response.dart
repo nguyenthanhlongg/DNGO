@@ -2,16 +2,22 @@
 class AuthResponse {
   final UserData data;
   final String token;
+  final String? refreshToken;
+  final int? expiresIn;
 
   AuthResponse({
     required this.data,
     required this.token,
+    this.refreshToken,
+    this.expiresIn,
   });
 
   factory AuthResponse.fromJson(Map<String, dynamic> json) {
     return AuthResponse(
       data: UserData.fromJson(json['data']),
       token: json['token'],
+      refreshToken: json['refresh_token'],
+      expiresIn: json['expires_in'],
     );
   }
 
@@ -19,6 +25,8 @@ class AuthResponse {
     return {
       'data': data.toJson(),
       'token': token,
+      if (refreshToken != null) 'refresh_token': refreshToken,
+      if (expiresIn != null) 'expires_in': expiresIn,
     };
   }
 }
@@ -42,7 +50,8 @@ class UserData {
   factory UserData.fromJson(Map<String, dynamic> json) {
     return UserData(
       sub: json['sub'] ?? '',
-      maNguoiDung: json['user_id'] ?? json['ma_nguoi_dung'] ?? json['sub'] ?? '',
+      maNguoiDung:
+          json['user_id'] ?? json['ma_nguoi_dung'] ?? json['sub'] ?? '',
       vaiTro: json['role'] ?? json['vai_tro'] ?? 'nguoi_mua',
       tenDangNhap: json['login_name'] ?? json['ten_dang_nhap'] ?? '',
       tenNguoiDung: json['user_name'] ?? json['ten_nguoi_dung'],

@@ -371,3 +371,69 @@ test('Firestore preserves checkout and seller confirmation across restarts', {
   assert.equal(await api.stock(), initialStock - 2);
   assert.equal((await api.detail(order)).tinh_trang_don_hang, 'da_xac_nhan');
 });
+
+test('Firebase email accounts retain their profiles and keep carts, orders and stalls separate', {
+  skip: !(process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.FIRESTORE_EMULATOR_HOST)
+    && 'Requires the Firebase Auth and Firestore emulators',
+}, async t => {
+  const api = await fixture(t, {
+    DNGO_AUTH: 'firebase',
+    DNGO_ENABLE_DEMO_AUTH: '1',
+    DNGO_STORAGE: 'firebase',
+    DNGO_FIREBASE_STATE_ID: 'auth-' + randomUUID(),
+    FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || 'demo-dngo',
+  });
+  const makeAccount = (role = 'nguoi_mua') => ({
+    username: randomUUID() + '@example.com',
+    password: randomUUID(),
+    ten_nguoi_dung: 'Tài khoản kiểm thử',
+    role,
+  });
+  const register = (body, status = 201) => api.request('/api/auth/register', { method: 'POST', body, status });
+  const login = (body, status = 200) => api.request('/api/auth/login', { method: 'POST', body, status });
+  const first = makeAccount();
+  const buyer = await register(first);
+  const otherBuyer = await register(makeAccount());
+  const seller = await register(makeAccount('nguoi_ban'));
+
+  await register(first, 409);
+  await register(makeAccount('admin'), 400);
+  await login({ ...first, password: 'incorrect' }, 401);
+  await login({ username: 'nguoiban', password: 'incorrect' }, 401);
+  assert.equal((await login({ ...first, role: 'nguoi_ban' })).data.buyer_id, buyer.data.user_id);
+  const refreshed = await api.request('/api/auth/refresh', {
+    method: 'POST', body: { refresh_token: buyer.refresh_token },
+  });
+  assert.equal((await api.request('/api/auth/me', { token: refreshed.token })).data.role, 'nguoi_mua');
+  await api.request('/api/auth/me', { status: 401 });
+  await api.request('/api/buyer/cart', { status: 401, token: 'dngo_local_bmd1b2ltdWE=_123' });
+  await api.request('/api/seller/products', { status: 403, token: buyer.token });
+
+  const product = (await api.request('/api/seller/products', {
+    method: 'POST', status: 201, token: seller.token,
+    body: { ma_nguyen_lieu: 'NL01', gia_goc: 50000, so_luong_ban: 3 },
+  })).data;
+  assert.equal(product.ma_gian_hang, seller.data.stall_id);
+  await api.request('/api/buyer/cart/items', {
+    method: 'POST', token: buyer.token,
+    body: { ingredient_id: product.ma_nguyen_lieu, stall_id: product.ma_gian_hang, cart_quantity: 1 },
+  });
+  const cart = token => api.request('/api/buyer/cart', { token });
+  const [item] = (await cart(buyer.token)).items;
+  assert.equal((await cart(otherBuyer.token)).items.length, 0);
+  await api.request('/api/buyer/cart/' + item.cart_item_id, {
+    method: 'DELETE', status: 404, token: otherBuyer.token,
+  });
+  const { order_id: orderId } = await api.request('/api/buyer/cart/checkout', { method: 'POST', token: buyer.token });
+  await api.request('/api/orders/' + orderId, { status: 404, token: otherBuyer.token });
+  await api.request('/api/seller/orders/' + orderId, { status: 404, token: api.seller });
+  await api.request('/api/seller/orders/' + orderId + '/confirm', { method: 'POST', token: seller.token });
+
+  await api.stop();
+  await api.start();
+  const order = (await api.request('/api/orders/' + orderId, { token: buyer.token })).data;
+  assert.equal(order.tinh_trang_don_hang, 'da_xac_nhan');
+  assert.equal((await api.request('/api/seller/stall', { token: seller.token })).data.id, seller.data.stall_id);
+  const profileUrl = `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${process.env.FIREBASE_PROJECT_ID || 'demo-dngo'}/databases/(default)/documents/dngo_users/${buyer.data.user_id}`;
+  assert.equal((await fetch(profileUrl, { headers: { Authorization: 'Bearer ' + buyer.token } })).status, 403);
+});
