@@ -3,7 +3,8 @@ const url = require('url');
 const fs = require('fs');
 const path = require('path');
 const { randomUUID } = require('node:crypto');
-const { createCommerceStore } = require('./mock_commerce_store');
+const { createCommerceStore, createFileCommerceStorage } = require('./mock_commerce_store');
+const { createSupabaseStore } = require('./mock_supabase_store');
 const { event, ensureHistory, activityFor, pending, statusOf, idOf, ownerOf, itemsOf } = require('./mock_order_activity');
 const { expandCatalog, catalogRevision, addedIngredientIds } = require('./mock_catalog');
 const { createMarketManager } = require('./mock_market_manager');
@@ -361,11 +362,15 @@ function demoChat(res, request) {
 }
 
 function sendJson(res, statusCode, data) {
-  if (res.finishCommerce) {
-    const result = res.finishCommerce(statusCode, data);
-    statusCode = result.status;
-    data = result.data;
+  const result = res.finishCommerce?.(statusCode, data);
+  if (result instanceof Promise) {
+    res.commercePending = result.then(saved => writeJson(res, saved.status, saved.data));
+    return res.commercePending;
   }
+  return writeJson(res, result?.status ?? statusCode, result?.data ?? data);
+}
+
+function writeJson(res, statusCode, data) {
   const json = JSON.stringify(data);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -483,15 +488,12 @@ function restoreCommerce(data) {
   shipper.restoreCommerce(data.shipper);
 }
 
-const commerce = createCommerceStore(stateFile, commerceSnapshot, restoreCommerce);
-commerce.load();
-refreshSavedIngredientPhotos();
-for (const category of categories) {
-  category.so_nguyen_lieu = ingredients.filter(item => item.category_id === category.category_id).length;
-}
-for (const stall of stalls) stall.so_san_pham = (stallIngredients[stall.ma_gian_hang] || []).length;
-shipper.seedDemo();
-for (const order of orders) ensureHistory(order);
+const supabaseKey = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabaseEnabled = Boolean(process.env.SUPABASE_URL || supabaseKey);
+const storage = supabaseEnabled
+  ? createSupabaseStore({ url: process.env.SUPABASE_URL, key: supabaseKey, id: process.env.DNGO_SUPABASE_STATE_ID })
+  : createFileCommerceStorage(stateFile);
+const commerce = createCommerceStore(storage, commerceSnapshot, restoreCommerce);
 
 function writesCommerce(method, pathname) {
   if (method === 'GET') return false;
@@ -619,13 +621,30 @@ const server = http.createServer((req, res) => {
   let body = '';
   req.on('data', chunk => { body += chunk; });
   req.on('end', () => {
+    if (!supabaseEnabled) return dispatch();
+
+    commerce.run(() => {
+      try {
+        dispatch();
+      } catch (error) {
+        if (!res.finishCommerce) throw error;
+        return sendJson(res, 500, { success: false, message: 'Không thể xử lý yêu cầu.' });
+      }
+      return res.commercePending;
+    }).catch(error => {
+      console.error('DNGO: lỗi truy cập dữ liệu:', error.message);
+      if (!res.headersSent) sendJson(res, 503, { success: false, message: 'Chưa thể đọc dữ liệu. Vui lòng thử lại.' });
+    });
+  });
+
+  function dispatch() {
     let j = {};
     try { if (body) j = JSON.parse(body); } catch (_) {}
     if (writesCommerce(req.method, pathname)) commerce.beforeResponse(res);
 
     // ─── HEALTH ─────────────────────────────────────────────────
     if (pathname === '/' || pathname === '/health') {
-      return sendJson(res, 200, { status: 'ok', app: 'DNGO Local Mock Backend', time: new Date().toISOString() });
+      return sendJson(res, 200, { status: 'ok', app: 'DNGO Demo Backend', storage: supabaseEnabled ? 'supabase' : stateFile ? 'json' : 'memory', time: new Date().toISOString() });
     }
 
     // ─── AUTH ────────────────────────────────────────────────────
@@ -1456,17 +1475,32 @@ const server = http.createServer((req, res) => {
     // ─── CATCH-ALL ───────────────────────────────────────────────
     console.log(`  ⚠️  [UNMATCHED] ${req.method} ${pathname}`);
     return sendJson(res, 200, { success: true, data: [], message: 'OK (mock fallback)' });
-  });
+  }
 });
 
-server.listen(PORT, HOST, () => {
-  console.log('\n🚀 ═══════════════════════════════════════════');
-  console.log(`   DNGO Local Mock Backend chạy tại port ${PORT}`);
-  console.log(`   http://localhost:${PORT}/api`);
-  console.log('═══════════════════════════════════════════\n');
-  console.log('📋 Tài khoản demo:');
-  console.log('   nguoimua / (bất kỳ mật khẩu) → Người mua');
-  console.log('   nguoiban / (bất kỳ mật khẩu) → Người bán');
-  console.log('   admin    / demo123 → Quản lý chợ');
-  console.log('   shipper  / demo123 → Giao hàng\n');
+async function start() {
+  await commerce.load(supabaseEnabled ? process.env.DNGO_IMPORT_STATE_FILE : undefined);
+  refreshSavedIngredientPhotos();
+  for (const category of categories) {
+    category.so_nguyen_lieu = ingredients.filter(item => item.category_id === category.category_id).length;
+  }
+  for (const stall of stalls) stall.so_san_pham = (stallIngredients[stall.ma_gian_hang] || []).length;
+  shipper.seedDemo();
+  for (const order of orders) ensureHistory(order);
+  server.listen(PORT, HOST, () => {
+    console.log('\n🚀 ═══════════════════════════════════════════');
+    console.log(`   DNGO Local Mock Backend chạy tại port ${PORT}`);
+    console.log(`   http://localhost:${PORT}/api`);
+    console.log('═══════════════════════════════════════════\n');
+    console.log('📋 Tài khoản demo:');
+    console.log('   nguoimua / (bất kỳ mật khẩu) → Người mua');
+    console.log('   nguoiban / (bất kỳ mật khẩu) → Người bán');
+    console.log('   admin    / demo123 → Quản lý chợ');
+    console.log('   shipper  / demo123 → Giao hàng\n');
+  });
+}
+
+start().catch(error => {
+  console.error('DNGO: không thể khởi động backend:', error.message);
+  process.exitCode = 1;
 });

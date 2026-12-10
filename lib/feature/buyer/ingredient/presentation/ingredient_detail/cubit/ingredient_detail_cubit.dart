@@ -6,7 +6,8 @@ import '../../../../../../core/services/nguyen_lieu_service.dart';
 import '../../../../../../core/services/review_api_service.dart';
 import '../../../../../../core/dependency/injection.dart';
 import '../../../../../../core/utils/price_formatter.dart';
-import '../../../../../../core/services/cart_api_service.dart';
+import '../../../../../commerce/domain/cart.dart';
+import '../../../../../commerce/domain/cart_use_cases.dart';
 import '../../../../../../core/widgets/cart_badge_icon.dart';
 import '../../../../../../core/models/nguyen_lieu_model.dart';
 
@@ -205,26 +206,22 @@ class IngredientDetailCubit extends Cubit<IngredientDetailState> {
     emit(state.copyWith(isAddingToCart: true));
 
     try {
-      final cartApiService = CartApiService();
-      final response = await cartApiService.addToCart(
-        maNguyenLieu: state.maNguyenLieu!,
-        maGianHang: seller.maGianHang,
-        soLuong: state.quantity.toDouble(),
+      await getIt<CartUseCases>().addItem(
+        CartSelection(
+          ingredientId: state.maNguyenLieu!,
+          stallId: seller.maGianHang,
+        ),
+        state.quantity.toDouble(),
       );
+      if (isClosed) return;
 
-      if (response.success) {
-        // Refresh cart badge
-        refreshCartBadge();
-        
-        emit(state.copyWith(
-          isAddingToCart: false,
-          cartItemCount: state.cartItemCount + state.quantity,
-          lastCartActionSuccess: true,
-          lastCartActionMessage: 'Đã thêm vào giỏ hàng thành công',
-        ));
-      } else {
-        throw Exception(response.message ?? 'Không thể thêm vào giỏ hàng');
-      }
+      refreshCartBadge();
+      emit(state.copyWith(
+        isAddingToCart: false,
+        cartItemCount: state.cartItemCount + state.quantity,
+        lastCartActionSuccess: true,
+        lastCartActionMessage: 'Đã thêm vào giỏ hàng thành công',
+      ));
     } catch (e) {
       String errorMsg = e.toString();
       if (errorMsg.contains('Gian hàng đang đóng cửa')) {

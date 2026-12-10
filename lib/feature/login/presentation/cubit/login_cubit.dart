@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:equatable/equatable.dart';
-import '../../../../core/services/auth/auth_service.dart';
+import '../../../../core/dependency/injection.dart';
+import '../../domain/session_use_cases.dart';
 import '../../../../core/error/app_exception.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../../../core/config/app_config.dart';
@@ -15,10 +16,10 @@ part 'login_state.dart';
 /// - Quản lý trạng thái hiển thị mật khẩu
 /// - Xử lý lỗi và hiển thị thông báo
 class LoginCubit extends Cubit<LoginState> {
-  final AuthService _authService;
+  final SessionUseCases _session;
   
-  LoginCubit({AuthService? authService})
-      : _authService = authService ?? AuthService(),
+  LoginCubit({SessionUseCases? session})
+      : _session = session ?? getIt<SessionUseCases>(),
         super(LoginInitial());
 
   bool _isPasswordVisible = false;
@@ -116,7 +117,7 @@ class LoginCubit extends Cubit<LoginState> {
       }
 
       // Call API login
-      await _authService.login(
+      await _session.signIn(
         username: email,
         password: password,
       );
@@ -178,7 +179,7 @@ class LoginCubit extends Cubit<LoginState> {
   /// Đăng xuất
   Future<void> logout() async {
     try {
-      await _authService.logout();
+      await _session.signOut();
       emit(LoginInitial());
     } catch (e) {
       // Handle logout error silently

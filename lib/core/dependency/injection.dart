@@ -15,6 +15,17 @@ import '../services/llm_chatbot_service.dart';
 import '../services/search_service.dart';
 import '../services/search_history_service.dart';
 import '../services/cart_api_service.dart';
+import '../services/order_service.dart';
+import '../services/seller_order_service.dart';
+import '../../feature/commerce/data/remote_cart_repository.dart';
+import '../../feature/commerce/data/remote_order_repository.dart';
+import '../../feature/commerce/domain/cart_repository.dart';
+import '../../feature/commerce/domain/cart_use_cases.dart';
+import '../../feature/commerce/domain/order_repository.dart';
+import '../../feature/commerce/domain/order_use_cases.dart';
+import '../../feature/login/data/remote_session_repository.dart';
+import '../../feature/login/domain/session_repository.dart';
+import '../../feature/login/domain/session_use_cases.dart';
 import '../../feature/shop/presentation/shop_cubit.dart';
 import '../utils/app_logger.dart';
 
@@ -123,29 +134,26 @@ Future<void> initDependencies() async {
   );
   AppLogger.info('✅ NavigationStateService registered');
 
-  // ==================== Repositories ====================
-  // Register repositories here when created
-  // Example:
-  // getIt.registerLazySingleton<AuthRepository>(
-  //   () => AuthRepositoryImpl(getIt<ApiService>()),
-  // );
+  getIt.registerLazySingleton<SessionRepository>(
+    () => RemoteSessionRepository(getIt<AuthService>()),
+  );
+  getIt.registerLazySingleton<SessionUseCases>(
+    () => SessionUseCases(getIt<SessionRepository>()),
+  );
 
-  // ==================== Use Cases / Interactors ====================
-  // Register use cases here when created
-  // Example:
-  // getIt.registerLazySingleton<LoginUseCase>(
-  //   () => LoginUseCase(getIt<AuthRepository>()),
-  // );
+  getIt.registerLazySingleton<CartRepository>(
+    () => RemoteCartRepository(getIt<CartApiService>(), getIt<NguyenLieuService>()),
+  );
+  getIt.registerLazySingleton<CartUseCases>(
+    () => CartUseCases(getIt<CartRepository>()),
+  );
 
-  // ==================== BLoCs / Cubits ====================
-  // Register BLoCs/Cubits as factories (new instance each time)
-  // Example:
-  // getIt.registerFactory<AuthBloc>(
-  //   () => AuthBloc(
-  //     loginUseCase: getIt<LoginUseCase>(),
-  //     logoutUseCase: getIt<LogoutUseCase>(),
-  //   ),
-  // );
+  getIt.registerLazySingleton<OrderRepository>(
+    () => RemoteOrderRepository(OrderService(), SellerOrderService()),
+  );
+  getIt.registerLazySingleton<OrderUseCases>(
+    () => OrderUseCases(getIt<OrderRepository>()),
+  );
 
   // Shop Cubit - Factory (new instance each time)
   getIt.registerFactory<ShopCubit>(

@@ -2,7 +2,9 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../../core/config/app_config.dart';
 import '../../../../../../core/utils/app_logger.dart';
-import '../../../../../../core/services/order_service.dart';
+import '../../../../../commerce/domain/order_use_cases.dart';
+import '../../../../../../core/dependency/injection.dart';
+import '../../../../../../core/models/buyer_order_model.dart';
 import '../../../../../../core/utils/status_formatter.dart';
 
 part 'order_state.dart';
@@ -14,7 +16,7 @@ part 'order_state.dart';
 /// - Lọc đơn hàng theo trạng thái
 /// - Mở rộng/thu gọn chi tiết đơn hàng
 class OrderCubit extends Cubit<OrderState> {
-  final OrderService _orderService = OrderService();
+  final OrderUseCases _orders = getIt<OrderUseCases>();
   
   OrderCubit({OrderFilterType initialFilter = OrderFilterType.all})
       : _currentFilter = initialFilter,
@@ -33,7 +35,7 @@ class OrderCubit extends Cubit<OrderState> {
 
     try {
       // Gọi API để lấy danh sách đơn hàng
-      final response = await _orderService.getOrders(page: 1, limit: 20);
+      final response = await _orders.buyerOrders(page: 1, limit: 20);
 
       // Check if cubit is still open before continuing
       if (isClosed) return;

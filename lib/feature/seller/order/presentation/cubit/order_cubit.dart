@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'order_state.dart';
-import '../../../../../core/services/seller_order_service.dart';
+import '../../../../commerce/domain/order_use_cases.dart';
+import '../../../../../core/dependency/injection.dart';
 
 import '../../../../../core/models/seller_order_model.dart';
 
@@ -34,7 +35,7 @@ class RejectOrderResult {
 }
 
 class SellerOrderCubit extends Cubit<SellerOrderState> {
-  final SellerOrderService _orderService = SellerOrderService();
+  final OrderUseCases _orders = getIt<OrderUseCases>();
 
   SellerOrderCubit() : super(SellerOrderState.initial());
 
@@ -42,7 +43,7 @@ class SellerOrderCubit extends Cubit<SellerOrderState> {
     emit(state.copyWith(isLoading: true, errorMessage: null));
 
     try {
-      final response = await _orderService.getOrders(limit: 50);
+      final response = await _orders.sellerOrders(limit: 50);
       
       if (response.success) {
         final orders = response.items.map((item) => SellerOrder.fromApiModel(item)).toList();
@@ -86,7 +87,7 @@ class SellerOrderCubit extends Cubit<SellerOrderState> {
   /// Xác nhận đơn hàng và trả về response
   Future<ConfirmOrderResult?> confirmOrder(String orderId) async {
     try {
-      final response = await _orderService.confirmOrder(orderId);
+      final response = await _orders.confirm(orderId);
       
       if (response.success) {
         await loadOrders();
@@ -107,7 +108,7 @@ class SellerOrderCubit extends Cubit<SellerOrderState> {
   /// Lấy danh sách lý do từ chối
   Future<List<RejectionReason>> getRejectionReasons() async {
     try {
-      final response = await _orderService.getRejectionReasons();
+      final response = await _orders.rejectionReasons();
       if (response.success) {
         return response.reasons;
       }
@@ -121,7 +122,7 @@ class SellerOrderCubit extends Cubit<SellerOrderState> {
   /// Từ chối đơn hàng
   Future<RejectOrderResult?> rejectOrder(String orderId, {required String reasonCode}) async {
     try {
-      final response = await _orderService.rejectOrder(orderId, reasonCode: reasonCode);
+      final response = await _orders.reject(orderId, reasonCode: reasonCode);
       
       if (response.success) {
         await loadOrders();

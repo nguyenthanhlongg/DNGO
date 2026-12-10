@@ -1,7 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../core/services/auth/auth_service.dart';
-import '../../../../../core/services/seller_order_service.dart';
+import '../../../../commerce/domain/order_use_cases.dart';
+import '../../../../../core/dependency/injection.dart';
 import '../../../../../core/services/nhom_nguyen_lieu_service.dart';
 import '../../../../../core/services/revenue_service.dart';
 import '../../../../../core/services/gian_hang_service.dart';
@@ -12,7 +13,7 @@ import '../../../../../core/models/seller_order_model.dart' as model;
 
 class SellerHomeCubit extends Cubit<SellerHomeState> {
   final AuthService _authService = AuthService();
-  final SellerOrderService _orderService = SellerOrderService();
+  final OrderUseCases _orders = getIt<OrderUseCases>();
   final RevenueService _revenueService = RevenueService();
   final GianHangService _shopService = GianHangService();
   final LocalStorageService _localStorageService = LocalStorageService();
@@ -75,7 +76,7 @@ class SellerHomeCubit extends Cubit<SellerHomeState> {
       }
 
       // 2. Lấy danh sách đơn hàng để tính toán thống kê và đơn hàng mới
-      final ordersResponse = await _orderService.getOrders(limit: 50);
+      final ordersResponse = await _orders.sellerOrders(limit: 50);
       
       double todayRevenue = 0;
       double pendingBalance = 0;

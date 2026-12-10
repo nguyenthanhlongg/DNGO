@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../../../core/config/route_name.dart';
 import '../../../../../core/services/home_state_service.dart';
-import '../../../../../core/services/order_service.dart';
+import '../../../../commerce/domain/order_use_cases.dart';
+import '../../../../../core/dependency/injection.dart';
+import '../../../../../core/models/buyer_order_model.dart';
 import '../../../../../core/widgets/buyer_catalog_style.dart';
 import '../../../../../core/widgets/home/chat_message_widget.dart';
 import '../../../../../core/widgets/home/typing_indicator.dart';
@@ -47,7 +49,7 @@ class _HomeViewState extends State<_HomeView> {
   @override
   void initState() {
     super.initState();
-    _orders = OrderService().getOrders();
+    _orders = getIt<OrderUseCases>().buyerOrders();
   }
 
   @override
@@ -360,7 +362,7 @@ class _HomeViewState extends State<_HomeView> {
                 RouteName.orderDetail,
                 arguments: active.maDonHang,
               );
-              if (mounted) setState(() => _orders = OrderService().getOrders());
+              if (mounted) setState(() => _orders = getIt<OrderUseCases>().buyerOrders());
             },
             icon: const Icon(Icons.local_shipping_outlined),
             label: Text('Đang giao · #${active.maDonHang}'),

@@ -4,14 +4,14 @@ import '../../../../../core/dependency/injection.dart';
 import '../../../../../core/services/auth/auth_service.dart';
 import '../../../../../core/services/user_profile_service.dart';
 import '../../../../../core/services/nhom_nguyen_lieu_service.dart';
-import '../../../../../core/services/seller_order_service.dart';
+import '../../../../commerce/domain/order_use_cases.dart';
 import '../../../../../core/services/gian_hang_service.dart';
 import 'user_state.dart';
 
 class SellerUserCubit extends Cubit<SellerUserState> {
   final AuthService _authService = getIt<AuthService>();
   final UserProfileService _profileService = UserProfileService();
-  final SellerOrderService _orderService = SellerOrderService();
+  final OrderUseCases _orders = getIt<OrderUseCases>();
   final GianHangService _shopService = GianHangService();
 
   SellerUserCubit() : super(SellerUserState.initial());
@@ -67,7 +67,7 @@ class SellerUserCubit extends Cubit<SellerUserState> {
       // 4. Lấy số lượng đơn hàng đã bán (đã hoàn thành)
       int soldCount = 0;
       try {
-        final ordersResponse = await _orderService.getOrders(limit: 1, status: 'da_giao', maGianHang: maGianHang);
+        final ordersResponse = await _orders.sellerOrders(limit: 1, status: 'da_giao', stallId: maGianHang);
         if (ordersResponse.success) {
           soldCount = ordersResponse.pagination.total;
         }

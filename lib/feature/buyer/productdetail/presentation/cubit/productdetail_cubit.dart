@@ -4,7 +4,8 @@ import 'productdetail_state.dart';
 import '../../../../../core/models/mon_an_detail_model.dart';
 import '../../../../../core/services/mon_an_service.dart';
 import '../../../../../core/services/nguyen_lieu_service.dart';
-import '../../../../../core/services/cart_api_service.dart';
+import '../../../../commerce/domain/cart.dart';
+import '../../../../commerce/domain/cart_use_cases.dart';
 import '../../../../../core/dependency/injection.dart';
 import '../../../../../core/widgets/cart_badge_icon.dart';
 
@@ -12,7 +13,7 @@ import '../../../../../core/widgets/cart_badge_icon.dart';
 class ProductDetailCubit extends Cubit<ProductDetailState> {
   final MonAnService _monAnService = getIt<MonAnService>();
   final NguyenLieuService _nguyenLieuService = getIt<NguyenLieuService>();
-  final CartApiService _cartApiService = getIt<CartApiService>();
+  final CartUseCases _cart = getIt<CartUseCases>();
 
   ProductDetailCubit() : super(const ProductDetailState());
 
@@ -173,11 +174,10 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
       debugPrint('   - soLuong (parsed): $soLuong');
 
       try {
-        await _cartApiService.addToCart(
-          maNguyenLieu: nl.maNguyenLieu!,
-          maGianHang: gianHang.maGianHang!,
-          soLuong: soLuong,
-          maCho: gianHang.maCho ?? 'C01',
+        await _cart.addItem(
+          CartSelection(ingredientId: nl.maNguyenLieu!, stallId: gianHang.maGianHang!),
+          soLuong,
+          marketId: gianHang.maCho ?? 'C01',
         );
         successCount++;
         debugPrint('   ✅ Đã thêm ${nl.ten} vào giỏ hàng');
@@ -243,11 +243,10 @@ class ProductDetailCubit extends Cubit<ProductDetailState> {
     final soLuong = _purchaseQuantity(nl);
 
     try {
-      await _cartApiService.addToCart(
-        maNguyenLieu: nl.maNguyenLieu!,
-        maGianHang: gianHang.maGianHang!,
-        soLuong: soLuong,
-        maCho: gianHang.maCho ?? 'C01',
+      await _cart.addItem(
+        CartSelection(ingredientId: nl.maNguyenLieu!, stallId: gianHang.maGianHang!),
+        soLuong,
+        marketId: gianHang.maCho ?? 'C01',
       );
       
       // Cập nhật số lượng items trong giỏ (giả lập hoặc fetch lại)

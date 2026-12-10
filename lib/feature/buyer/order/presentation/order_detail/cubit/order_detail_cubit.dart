@@ -2,7 +2,8 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../../core/config/app_config.dart';
 import '../../../../../../core/utils/app_logger.dart';
-import '../../../../../../core/services/order_service.dart';
+import '../../../../../commerce/domain/order_use_cases.dart';
+import '../../../../../../core/models/buyer_order_model.dart';
 import '../../../../../../core/services/nguyen_lieu_service.dart';
 import '../../../../../../core/dependency/injection.dart';
 
@@ -16,7 +17,7 @@ part 'order_detail_state.dart';
 /// - Đặt lại đơn hàng
 /// - Đánh giá đơn hàng
 class OrderDetailCubit extends Cubit<OrderDetailState> {
-  final OrderService _orderService = OrderService();
+  final OrderUseCases _orders = getIt<OrderUseCases>();
   
   OrderDetailCubit() : super(const OrderDetailInitial());
 
@@ -29,7 +30,7 @@ class OrderDetailCubit extends Cubit<OrderDetailState> {
     emit(const OrderDetailLoading());
 
     try {
-      final response = await _orderService.getOrderDetail(orderId);
+      final response = await _orders.buyerOrder(orderId);
       var currentData = response.data;
 
       // Enrich images for items if missing
@@ -86,7 +87,7 @@ class OrderDetailCubit extends Cubit<OrderDetailState> {
     emit(const OrderDetailProcessing());
 
     try {
-      final response = await _orderService.cancelOrder(orderId, reason: reason);
+      final response = await _orders.cancel(orderId, reason: reason);
 
       if (isClosed) return;
 

@@ -3,7 +3,8 @@ import 'package:equatable/equatable.dart';
 import '../../../../core/utils/app_logger.dart';
 import '../../../../core/config/app_config.dart';
 import '../../../../core/services/gian_hang_service.dart';
-import '../../../../core/services/cart_api_service.dart';
+import '../../../commerce/domain/cart.dart';
+import '../../../commerce/domain/cart_use_cases.dart';
 import '../../../../core/models/shop_detail_model.dart';
 import '../../../../core/dependency/injection.dart';
 
@@ -12,7 +13,7 @@ part 'shop_state.dart';
 /// Shop Cubit quản lý logic nghiệp vụ của trang gian hàng
 class ShopCubit extends Cubit<ShopState> {
   final GianHangService _gianHangService = getIt<GianHangService>();
-  final CartApiService _cartApiService = CartApiService();
+  final CartUseCases _cart = getIt<CartUseCases>();
 
   String? _currentShopId;
 
@@ -154,10 +155,9 @@ class ShopCubit extends Cubit<ShopState> {
       }
 
       try {
-        await _cartApiService.addToCart(
-          maNguyenLieu: productId,
-          maGianHang: _currentShopId!,
-          soLuong: quantity.toDouble(),
+        await _cart.addItem(
+          CartSelection(ingredientId: productId, stallId: _currentShopId!),
+          quantity.toDouble(),
         );
 
         if (AppConfig.enableApiLogging) {

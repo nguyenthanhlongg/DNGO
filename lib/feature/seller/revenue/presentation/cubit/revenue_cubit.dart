@@ -2,20 +2,21 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../../../core/services/nhom_nguyen_lieu_service.dart';
 import '../../../../../core/services/revenue_service.dart';
-import '../../../../../core/services/seller_order_service.dart';
+import '../../../../commerce/domain/order_use_cases.dart';
+import '../../../../../core/dependency/injection.dart';
 import '../../../../../core/models/seller_order_model.dart' as model;
 import 'revenue_state.dart';
 import 'package:intl/intl.dart';
 
 class SellerRevenueCubit extends Cubit<SellerRevenueState> {
   final RevenueService _revenueService;
-  final SellerOrderService _orderService;
+  final OrderUseCases _orders;
 
   SellerRevenueCubit({
     RevenueService? revenueService,
-    SellerOrderService? orderService,
+    OrderUseCases? orders,
   })  : _revenueService = revenueService ?? RevenueService(),
-        _orderService = orderService ?? SellerOrderService(),
+        _orders = orders ?? getIt<OrderUseCases>(),
         super(const SellerRevenueState()) {
     loadRevenue();
   }
@@ -72,9 +73,9 @@ class SellerRevenueCubit extends Cubit<SellerRevenueState> {
           print('⚠️ [REVENUE_CUBIT] Could not fetch stall ID: $e');
         }
 
-        final ordersResponse = await _orderService.getOrders(
+        final ordersResponse = await _orders.sellerOrders(
           limit: 100,
-          maGianHang: maGianHang,
+          stallId: maGianHang,
         );
         final List<model.SellerOrderModel> allOrders = ordersResponse.items;
         

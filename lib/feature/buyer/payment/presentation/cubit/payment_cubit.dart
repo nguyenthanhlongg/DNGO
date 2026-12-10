@@ -4,9 +4,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../../../core/utils/app_logger.dart';
 import '../../../../../core/config/app_config.dart';
 import '../../../../../core/services/vnpay_service.dart';
-import '../../../../../core/services/cart_api_service.dart';
+import '../../../../commerce/domain/cart.dart';
+import '../../../../commerce/domain/cart_use_cases.dart';
 import '../../../../../core/services/user_profile_service.dart';
 import '../../../../../core/services/geocoding_service.dart';
+import '../../../../../core/dependency/injection.dart';
 import 'dart:async';
 
 part 'payment_state.dart';
@@ -19,7 +21,10 @@ class PaymentCubit extends Cubit<PaymentState> {
   String? _maDonHang; // Mã đơn hàng từ API cart hoặc tạo mới
   bool _isBuyNow = false;
   
-  PaymentCubit() : super(PaymentInitial());
+  PaymentCubit({CartUseCases? cart})
+      : _cart = cart ?? getIt<CartUseCases>(),
+        super(PaymentInitial());
+  final CartUseCases _cart;
 
   /// Tải thông tin đơn hàng
   Future<void> loadOrderSummary({
@@ -461,10 +466,7 @@ class PaymentCubit extends Cubit<PaymentState> {
         
         // Lấy selectedItems từ _orderSummary với format đúng API yêu cầu
         // API CheckoutBody cần: ingredient_id và stall_id
-        final selectedItems = _orderSummary!.items.map((item) => {
-          'ingredient_id': item.id,
-          'stall_id': item.shopId,
-        }).toList();
+        final selectedItems = _orderSummary!.items.map((item) => CartSelection(ingredientId: item.id, stallId: item.shopId)).toList();
 
         if (selectedItems.isEmpty) {
           throw Exception('Không có sản phẩm nào được chọn để thanh toán');
@@ -520,24 +522,22 @@ class PaymentCubit extends Cubit<PaymentState> {
           AppLogger.info('💳 [PAYMENT] Selected items: $selectedItems');
           AppLogger.info('💳 [PAYMENT] Recipient: $recipient');
         }
-        
-        final cartApiService = CartApiService();
+
 
         // Nếu là Mua ngay, đảm bảo item đã vào giỏ trước khi checkout
         if (_isBuyNow) {
           for (final item in _orderSummary!.items) {
-            await cartApiService.addToCart(
-              maNguyenLieu: item.id,
-              maGianHang: item.shopId,
-              soLuong: item.quantity.toDouble(),
+            await _cart.addItem(
+              CartSelection(ingredientId: item.id, stallId: item.shopId),
+              item.quantity.toDouble(),
             );
           }
         }
 
         // Gọi API checkout
         final currentState = state;
-        final checkoutResponse = await cartApiService.checkout(
-          selectedItems: selectedItems,
+        final checkoutResponse = await _cart.checkout(
+          selectedItems,
           // Backend chỉ chấp nhận 'chuyen_khoan' hoặc 'tien_mat'.
           // Dùng 'chuyen_khoan' để tạo đơn cho VNPay.
           paymentMethod: 'chuyen_khoan',
@@ -548,30 +548,26 @@ class PaymentCubit extends Cubit<PaymentState> {
         
         if (AppConfig.enableApiLogging) {
           AppLogger.info('📦 [PAYMENT] Checkout response:');
-          AppLogger.info('   success: ${checkoutResponse.success}');
-          AppLogger.info('   maDonHang: "${checkoutResponse.maDonHang}"');
-          AppLogger.info('   maThanhToan: "${checkoutResponse.maThanhToan}"');
-          AppLogger.info('   tongTien: ${checkoutResponse.tongTien}');
+          AppLogger.info('   maDonHang: "${checkoutResponse.orderId}"');
+          AppLogger.info('   maThanhToan: "${checkoutResponse.paymentId}"');
+          AppLogger.info('   tongTien: ${checkoutResponse.total}');
         }
         
-        if (!checkoutResponse.success || checkoutResponse.maDonHang.isEmpty) {
-          throw Exception('Checkout failed: Không nhận được mã đơn hàng');
-        }
         
-        if (checkoutResponse.maThanhToan.isEmpty) {
+        if (checkoutResponse.paymentId.isEmpty) {
           throw Exception('Checkout failed: Không nhận được mã thanh toán');
         }
         
-        final maDonHang = checkoutResponse.maDonHang;
-        final maThanhToan = checkoutResponse.maThanhToan;
+        final maDonHang = checkoutResponse.orderId;
+        final maThanhToan = checkoutResponse.paymentId;
         _maDonHang = maDonHang; // Lưu lại để dùng sau
         
         if (AppConfig.enableApiLogging) {
           AppLogger.info('✅ [PAYMENT] Checkout success!');
           AppLogger.info('📝 [PAYMENT] ma_don_hang: $maDonHang');
           AppLogger.info('💳 [PAYMENT] ma_thanh_toan: $maThanhToan');
-          AppLogger.info('💰 [PAYMENT] tong_tien: ${checkoutResponse.tongTien}');
-          AppLogger.info('📦 [PAYMENT] items_checkout: ${checkoutResponse.itemsCheckout}');
+          AppLogger.info('💰 [PAYMENT] tong_tien: ${checkoutResponse.total}');
+          AppLogger.info('📦 [PAYMENT] items_checkout: ${checkoutResponse.purchasedCount}');
           AppLogger.info('💳 [PAYMENT] Step 2: Creating VNPay payment...');
         }
         
@@ -634,10 +630,7 @@ class PaymentCubit extends Cubit<PaymentState> {
         // Lấy selectedItems từ _orderSummary
         // API CheckoutBody cần: ingredient_id và stall_id
         final selectedItems = _orderSummary!.items
-            .map((item) => {
-                  'ingredient_id': item.id,
-                  'stall_id': item.shopId,
-                })
+            .map((item) => CartSelection(ingredientId: item.id, stallId: item.shopId))
             .toList();
 
         if (selectedItems.isEmpty) {
@@ -646,12 +639,11 @@ class PaymentCubit extends Cubit<PaymentState> {
 
         // Với Mua ngay, đảm bảo item đã có trong giỏ trước khi checkout
         if (_isBuyNow) {
-          final cartApiService = CartApiService();
+
           for (final item in _orderSummary!.items) {
-            await cartApiService.addToCart(
-              maNguyenLieu: item.id,
-              maGianHang: item.shopId,
-              soLuong: item.quantity.toDouble(),
+            await _cart.addItem(
+              CartSelection(ingredientId: item.id, stallId: item.shopId),
+              item.quantity.toDouble(),
             );
           }
         }
@@ -727,9 +719,9 @@ class PaymentCubit extends Cubit<PaymentState> {
 
         // Gọi API checkout với payment_method = 'tien_mat'
         final currentState = state;
-        final cartApiService = CartApiService();
-        final checkoutResponse = await cartApiService.checkout(
-          selectedItems: selectedItems,
+
+        final checkoutResponse = await _cart.checkout(
+          selectedItems,
           paymentMethod: 'tien_mat',
           recipient: recipient,
           deliveryAddress: address,
@@ -740,23 +732,19 @@ class PaymentCubit extends Cubit<PaymentState> {
 
         if (AppConfig.enableApiLogging) {
           AppLogger.info('📦 [PAYMENT] Checkout response:');
-          AppLogger.info('   success: ${checkoutResponse.success}');
-          AppLogger.info('   maDonHang: "${checkoutResponse.maDonHang}"');
-          AppLogger.info('   maThanhToan: "${checkoutResponse.maThanhToan}"');
-          AppLogger.info('   tongTien: ${checkoutResponse.tongTien}');
+          AppLogger.info('   maDonHang: "${checkoutResponse.orderId}"');
+          AppLogger.info('   maThanhToan: "${checkoutResponse.paymentId}"');
+          AppLogger.info('   tongTien: ${checkoutResponse.total}');
         }
 
-        if (!checkoutResponse.success || checkoutResponse.maDonHang.isEmpty) {
-          throw Exception('Checkout failed: Không nhận được mã đơn hàng');
-        }
 
-        final orderId = checkoutResponse.maDonHang;
+        final orderId = checkoutResponse.orderId;
         _maDonHang = orderId;
 
         if (AppConfig.enableApiLogging) {
           AppLogger.info('🎉 [PAYMENT] Đặt hàng COD thành công!');
           AppLogger.info('📝 [PAYMENT] Mã đơn hàng: $orderId');
-          AppLogger.info('💰 [PAYMENT] Tổng tiền: ${checkoutResponse.tongTien}');
+          AppLogger.info('💰 [PAYMENT] Tổng tiền: ${checkoutResponse.total}');
         }
 
         emit(PaymentSuccess(
