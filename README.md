@@ -4,7 +4,7 @@
 
 ## Chạy demo trên máy
 
-Yêu cầu Flutter SDK và Node.js 22 trở lên. Chạy hai lệnh trong hai cửa sổ terminal.
+Yêu cầu Flutter SDK và Node.js 22.9 trở lên. Chạy hai nhóm lệnh trong hai cửa sổ terminal. `npm start` đọc cấu hình backend từ `.env` nếu có. Bản sao mới từ GitHub cần được cấu hình Firebase để dùng dữ liệu cloud.
 
 ```sh
 npm ci
@@ -17,6 +17,12 @@ flutter run -d chrome --web-port=8082 --dart-define=BASE_URL=http://127.0.0.1:80
 ```
 
 Dùng mật khẩu demo `demo123` với các tài khoản `nguoimua`, `nguoiban`, `admin` và `shipper`. Demo có thể lưu cục bộ trong `.dngo-data/`. Đặt `DNGO_STATE_FILE=:memory:` để chạy với dữ liệu tạm.
+
+## Dùng chung dữ liệu trên nhiều thiết bị
+
+Cho các thiết bị kết nối đến **một backend DNGO**. Đặt `BASE_URL` khi chạy hoặc build Flutter thành địa chỉ API mà các thiết bị truy cập được, có đuôi `/api`. Địa chỉ `localhost` và `127.0.0.1` luôn trỏ về thiết bị đang mở ứng dụng.
+
+Kiểm tra đường dẫn `/health` của backend từ thiết bị thứ hai. Khi dùng Firebase, cả `storage` và `auth` phải có giá trị `firebase`. Đăng nhập cùng tài khoản email trên hai thiết bị rồi mở lại giỏ hàng hoặc đơn hàng để tải dữ liệu mới. Mỗi tài khoản người mua có giỏ và lịch sử đơn riêng. Lịch sử tìm kiếm được lưu trên từng thiết bị.
 
 ## Kiến trúc
 

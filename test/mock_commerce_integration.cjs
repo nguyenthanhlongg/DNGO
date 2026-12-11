@@ -376,13 +376,14 @@ test('Firebase email accounts retain their profiles and keep carts, orders and s
   skip: !(process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.FIRESTORE_EMULATOR_HOST)
     && 'Requires the Firebase Auth and Firestore emulators',
 }, async t => {
-  const api = await fixture(t, {
+  const environment = {
     DNGO_AUTH: 'firebase',
     DNGO_ENABLE_DEMO_AUTH: '1',
     DNGO_STORAGE: 'firebase',
     DNGO_FIREBASE_STATE_ID: 'auth-' + randomUUID(),
     FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || 'demo-dngo',
-  });
+  };
+  const api = await fixture(t, environment);
   const makeAccount = (role = 'nguoi_mua') => ({
     username: randomUUID() + '@example.com',
     password: randomUUID(),
@@ -393,6 +394,9 @@ test('Firebase email accounts retain their profiles and keep carts, orders and s
   const login = (body, status = 200) => api.request('/api/auth/login', { method: 'POST', body, status });
   const first = makeAccount();
   const buyer = await register(first);
+  const secondDevice = await fixture(t, environment);
+  const secondSession = await secondDevice.request('/api/auth/login', { method: 'POST', body: first });
+  assert.equal(secondSession.data.user_id, buyer.data.user_id);
   const otherBuyer = await register(makeAccount());
   const seller = await register(makeAccount('nguoi_ban'));
 
@@ -420,6 +424,8 @@ test('Firebase email accounts retain their profiles and keep carts, orders and s
   });
   const cart = token => api.request('/api/buyer/cart', { token });
   const [item] = (await cart(buyer.token)).items;
+  const remoteCart = await secondDevice.request('/api/buyer/cart', { token: secondSession.token });
+  assert.equal(remoteCart.items[0].cart_item_id, item.cart_item_id);
   assert.equal((await cart(otherBuyer.token)).items.length, 0);
   await api.request('/api/buyer/cart/' + item.cart_item_id, {
     method: 'DELETE', status: 404, token: otherBuyer.token,
@@ -428,6 +434,9 @@ test('Firebase email accounts retain their profiles and keep carts, orders and s
   await api.request('/api/orders/' + orderId, { status: 404, token: otherBuyer.token });
   await api.request('/api/seller/orders/' + orderId, { status: 404, token: api.seller });
   await api.request('/api/seller/orders/' + orderId + '/confirm', { method: 'POST', token: seller.token });
+  const remoteOrder = await secondDevice.request('/api/orders/' + orderId, { token: secondSession.token });
+  assert.equal(remoteOrder.data.tinh_trang_don_hang, 'da_xac_nhan');
+  assert.equal((await secondDevice.request('/api/buyer/cart', { token: secondSession.token })).items.length, 0);
 
   await api.stop();
   await api.start();

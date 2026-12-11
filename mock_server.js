@@ -12,8 +12,13 @@ const { expandCatalog, catalogRevision, addedIngredientIds } = require('./mock_c
 const { createMarketManager } = require('./mock_market_manager');
 const { createShipper } = require('./mock_shipper');
 
-const PORT = Number(process.env.DNGO_PORT || 8000);
+const PORT = Number(process.env.DNGO_PORT || process.env.PORT || 8000);
 const HOST = process.env.DNGO_HOST || '0.0.0.0';
+const publicOrigin = process.env.RENDER_EXTERNAL_URL || process.env.DNGO_PUBLIC_ORIGIN;
+if (process.env.RENDER === 'true' && (process.env.DNGO_AUTH !== 'firebase' ||
+    process.env.DNGO_STORAGE !== 'firebase' || process.env.DNGO_ENABLE_DEMO_AUTH === '1')) {
+  throw new Error('Render cần DNGO_AUTH=firebase và DNGO_STORAGE=firebase, với đăng nhập demo đã tắt.');
+}
 
 // ============================================================
 // DATA MẪU
@@ -373,9 +378,13 @@ function sendJson(res, statusCode, data) {
 }
 
 function writeJson(res, statusCode, data) {
-  const json = JSON.stringify(data);
+  // Older snapshots contain loopback URLs for bundled catalog images.
+  const json = JSON.stringify(data, publicOrigin ? (_, value) =>
+    typeof value === 'string' && /^http:\/\/(localhost|127\.0\.0\.1):\d+\/demo-images\//.test(value)
+      ? new URL(new URL(value).pathname, publicOrigin).href : value : undefined);
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, PATCH, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, Accept, X-Requested-With',
@@ -712,7 +721,8 @@ const server = http.createServer((req, res) => {
       if (firebaseAuth && bearer?.split('.').length === 3) {
         req.firebaseProfile = await firebaseAuth.verify(bearer);
       }
-      if (cloudStorage && !pathname.startsWith('/api/auth/') && pathname !== '/api/user/profile') {
+      if (cloudStorage && pathname !== '/' && pathname !== '/health' &&
+          !pathname.startsWith('/api/auth/') && pathname !== '/api/user/profile') {
         await commerce.run(async () => {
           try {
             await dispatch();
@@ -1130,7 +1140,7 @@ const server = http.createServer((req, res) => {
       const maThanhToan = j.order_id || 'PAY_' + Date.now();
       return sendJson(res, 200, {
         success: true,
-        redirect: 'http://localhost:8000/vnpay/mock-success?ma_thanh_toan=' + maThanhToan,
+        redirect: (publicOrigin || `http://localhost:${PORT}`) + '/vnpay/mock-success?ma_thanh_toan=' + encodeURIComponent(maThanhToan),
         ma_thanh_toan: maThanhToan,
         amount: 220000
       });

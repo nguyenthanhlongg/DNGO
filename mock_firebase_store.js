@@ -102,6 +102,10 @@ function createFirebaseStore({ projectId, id = 'demo' }) {
   return {
     load,
     save,
+    async hasChanged() {
+      const latest = await root.get();
+      return (latest.get('revision') ?? null) !== revision;
+    },
     close: async () => {
       const { deleteApp } = require('firebase-admin/app');
       await db.terminate();

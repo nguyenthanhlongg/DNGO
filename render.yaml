@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: dngo-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: DNGO_STORAGE
+        value: firebase
+      - key: DNGO_AUTH
+        value: firebase
+      - key: DNGO_FIREBASE_STATE_ID
+        value: demo
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_WEB_API_KEY
+        sync: false
+      - key: GOOGLE_APPLICATION_CREDENTIALS
+        value: /etc/secrets/firebase-admin.json

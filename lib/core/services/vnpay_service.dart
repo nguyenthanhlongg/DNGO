@@ -6,7 +6,7 @@ import 'auth/simple_auth_helper.dart';
 /// Service để xử lý thanh toán VNPay
 class VNPayService {
   // baseUrl cho vnpay nằm ở root không nằm trong /api hay /api/payment
-  static const String _baseUrl = 'http://localhost:8000';
+  static final String _baseUrl = AppConfig.imageBaseUrl;
 
   /// Get order status để check kết quả thanh toán
   Future<OrderStatusResponse> getOrderStatus(String maDonHang) async {

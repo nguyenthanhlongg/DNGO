@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../config/app_config.dart';
 
 import 'order_activity.dart';
 
@@ -227,7 +228,7 @@ class OrderDetailItem {
     final path = value.toString();
     if (path.startsWith('http')) return path;
     
-    final baseUrl = 'http://localhost:8000'; // Standard base URL for images
+    final baseUrl = AppConfig.imageBaseUrl;
     return '$baseUrl${path.startsWith('/') ? '' : '/'}$path';
   }
 }

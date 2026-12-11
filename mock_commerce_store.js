@@ -96,7 +96,7 @@ function createCommerceStore(storage, snapshot, restore) {
   let tail = Promise.resolve();
   function run(action) {
     const next = tail.then(async () => {
-      if (reloadNeeded) await load();
+      if (reloadNeeded || await storage?.hasChanged?.()) await load();
       return action();
     });
     tail = next.catch(() => {});
