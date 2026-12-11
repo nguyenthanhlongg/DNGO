@@ -127,7 +127,10 @@ function createFirebaseAuth({ projectId, apiKey, emulatorHost }) {
       // A lost response can mean Firestore committed even though the call failed.
       const saved = await profiles.doc(uid).get();
       if (saved.exists) return session(credentials, { ...saved.data(), firebase_uid: uid });
-      await auth.deleteUser(uid);
+      // Roll back only the account created by this signup using its own ID token.
+      await authenticateWithFirebase('identitytoolkit.googleapis.com', '/v1/accounts:delete', {
+        idToken: credentials.idToken,
+      });
       throw unavailable();
     }
     return session(credentials, { ...profile, firebase_uid: uid });
