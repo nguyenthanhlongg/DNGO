@@ -16,7 +16,7 @@ class AppConfig {
   // Base URL chính của server
   static const String baseUrl = String.fromEnvironment(
     'BASE_URL',
-    defaultValue: 'http://localhost:8000/api',
+    defaultValue: 'https://dngo-vku-api.onrender.com/api',
   );
 
   // Base URL cho hình ảnh (Domain chính)
