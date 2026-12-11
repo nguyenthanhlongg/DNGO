@@ -521,7 +521,7 @@ function refreshSavedIngredientPhotos() {
 
 function commerceSnapshot() {
   return { orders, cart: cartItems, orderIdCounter, ingredients, stallIngredients, catalogRevision, shipper: shipper.commerceSnapshot(),
-    registeredStalls: stalls.filter(stall => stall.id.startsWith('GH-')),
+    manager: marketManager.commerceSnapshot(),
   };
 }
 
@@ -544,10 +544,14 @@ function restoreCommerce(data) {
       offers.push(...structuredClone(seeded.filter(item => !offerIds.has(item.ma_nguyen_lieu))));
     }
   }
-  for (let index = stalls.length - 1; index >= 0; index--) {
-    if (stalls[index].id.startsWith('GH-')) stalls.splice(index, 1);
+  if (data.manager) {
+    marketManager.restoreCommerce(data.manager);
+  } else {
+    for (let index = stalls.length - 1; index >= 0; index--) {
+      if (stalls[index].id.startsWith('GH-')) stalls.splice(index, 1);
+    }
+    stalls.push(...(data.registeredStalls || []));
   }
-  stalls.push(...(data.registeredStalls || []));
   shipper.restoreCommerce(data.shipper);
 }
 
@@ -590,7 +594,8 @@ const firebaseAuth = process.env.DNGO_AUTH === 'firebase' ? createFirebaseAuth({
 
 function writesCommerce(method, pathname) {
   if (method === 'GET') return false;
-  return pathname === '/api/seller/stall/status' || /^\/api\/buyer\/cart(?:\/|$)/.test(pathname) ||
+  return /^\/api\/market-manager\/(?:stalls\/[^/]+|map\/[^/]+|sellers|taxes|grid-config)$/.test(pathname) ||
+    pathname === '/api/seller/stall/status' || /^\/api\/buyer\/cart(?:\/|$)/.test(pathname) ||
     (method === 'DELETE' && /^\/api\/(?:buyer\/)?orders\/[^/]+$/.test(pathname)) ||
     /^\/api\/seller\/orders\/[^/]+\/(confirm|reject)$/.test(pathname) ||
     /^\/api\/seller\/(?:products|nguyen-lieu)(?:\/[^/]+)?$/.test(pathname) ||
@@ -753,16 +758,16 @@ const server = http.createServer((req, res) => {
     try { if (body) j = JSON.parse(body); } catch (_) {}
     const user = activeUser(req);
     if (firebaseAuth) {
-      if (!demoAllowed(req) && (pathname.startsWith(shipper.prefix) || pathname.startsWith('/api/market-manager/'))) {
-        return sendJson(res, 403, { success: false, message: 'Vai trò này chỉ có trong bản demo cục bộ.' });
-      }
+      const driverRoute = pathname.startsWith(shipper.prefix);
+      const managerRoute = pathname.startsWith('/api/market-manager/');
       const buyerRoute = /^\/api\/(?:buyer\/cart|(?:buyer\/)?orders)(?:\/|$)/.test(pathname);
       const sellerRoute = pathname.startsWith('/api/seller/');
       const profileRoute = ['/api/auth/me', '/api/auth/profile', '/api/user/profile'].includes(pathname);
-      if ((buyerRoute || sellerRoute || profileRoute) && !user) {
+      if ((buyerRoute || sellerRoute || profileRoute || driverRoute || managerRoute) && !user) {
         return sendJson(res, 401, { success: false, message: 'Vui lòng đăng nhập.' });
       }
-      if ((buyerRoute && user.role !== 'nguoi_mua') || (sellerRoute && user.role !== 'nguoi_ban')) {
+      if ((managerRoute && (user.role !== 'quan_ly_cho' || (user.firebase_uid && user.ma_cho !== market.ma_cho))) ||
+          (driverRoute && user.role !== 'shipper') || (buyerRoute && user.role !== 'nguoi_mua') || (sellerRoute && user.role !== 'nguoi_ban')) {
         return sendJson(res, 403, { success: false, message: 'Tài khoản không có quyền thực hiện thao tác này.' });
       }
     }
@@ -772,7 +777,19 @@ const server = http.createServer((req, res) => {
       ? orders.filter(order => sellerOrderItems(order, sellerStallId).length > 0)
       : orders;
     const cart = () => cartItems.filter(item => ownsCartItem(item, buyerId));
-    if (writesCommerce(req.method, pathname)) commerce.beforeResponse(res);
+    if (req.firebaseProfile && /^\/api\/(?:market-manager|shipper)\/(?:password|sessions(?:\/(?:current|others))?)$/.test(pathname)) {
+      const endpoint = pathname.split('/').slice(3).join('/');
+      if (endpoint === 'password' && req.method === 'PUT') {
+        await firebaseAuth.changePassword(user, j);
+        return sendJson(res, 200, { success: true, data: null });
+      }
+      if (endpoint === 'sessions/current' && req.method === 'DELETE') {
+        // Firebase clients sign out by clearing their local ID and refresh tokens.
+        return sendJson(res, 200, { success: true, data: null });
+      }
+      return sendJson(res, 501, { success: false, message: 'Quản lý lịch sử phiên Firebase chưa được hỗ trợ.' });
+    }
+    if (writesCommerce(req.method, pathname) && !(req.firebaseProfile && pathname === '/api/shipper/market')) commerce.beforeResponse(res);
 
     // ─── HEALTH ─────────────────────────────────────────────────
     if (pathname === '/' || pathname === '/health') {
@@ -851,7 +868,7 @@ const server = http.createServer((req, res) => {
       return sendJson(res, 200, { data: user });
     }
 
-    if (pathname.startsWith(shipper.prefix)) return shipper.handle(req, res, pathname, q, j);
+    if (pathname.startsWith(shipper.prefix)) return shipper.handle(req, res, pathname, q, j, firebaseAuth);
 
     if (['/api/buyer/notifications', '/api/seller/notifications'].includes(pathname) && req.method === 'GET') {
       const user = authenticatedUser(req);
@@ -1292,7 +1309,7 @@ const server = http.createServer((req, res) => {
           order_status: 'da_xac_nhan',
           tinh_trang_don_hang: 'da_xac_nhan',
           total_price: ord ? ord.tong_tien : 220000,
-          shipper_assigned: {
+          shipper_assigned: firebaseAuth ? null : {
             ma_shipper: 'SHIP_01',
             ten_shipper: 'Trần Văn Giao Hàng',
             sdt: '0987654321'
@@ -1589,7 +1606,7 @@ const server = http.createServer((req, res) => {
     }
 
     if (pathname.startsWith('/api/market-manager/')) {
-      return marketManager.handle(req, res, pathname, q, j);
+      return marketManager.handle(req, res, pathname, q, j, firebaseAuth);
     }
 
     // ─── SEARCH ──────────────────────────────────────────────────

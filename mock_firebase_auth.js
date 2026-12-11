@@ -157,7 +157,19 @@ function createFirebaseAuth({ projectId, apiKey, emulatorHost }) {
     return { ...profile, ...fields };
   }
 
-  return { register, login, refresh, verify, updateProfile };
+  async function changePassword(profile, body) {
+    const value = body.new_password;
+    if (typeof body.current_password !== 'string' || typeof value !== 'string' || value.length < 8 ||
+        value.length > 128 || !/[a-z]/.test(value) || !/[A-Z]/.test(value) || !/\d/.test(value) || !/[^A-Za-z0-9\s]/.test(value)) {
+      throw new AuthFailure(400, 'Mật khẩu mới cần 8–128 ký tự, chữ hoa, chữ thường, số và ký tự đặc biệt.');
+    }
+    const credentials = await signIn(profile.email, body.current_password);
+    if (credentials.localId !== profile.firebase_uid) throw wrongCredentials();
+    await authenticateWithFirebase('identitytoolkit.googleapis.com', '/v1/accounts:update',
+      { idToken: credentials.idToken, password: value });
+  }
+
+  return { register, login, refresh, verify, updateProfile, changePassword };
 }
 
 module.exports = { createFirebaseAuth, AuthFailure };

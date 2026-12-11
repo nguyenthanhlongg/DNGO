@@ -22,11 +22,17 @@ Dùng mật khẩu demo `demo123` với các tài khoản `nguoimua`, `nguoiban`
 
 Mở [DNGO trên web](https://dngo-vku-261210.web.app) trên hai thiết bị và đăng nhập bằng cùng email. Khi bạn thêm một nguyên liệu vào giỏ trên thiết bị thứ nhất, mở lại hoặc làm mới giỏ trên thiết bị thứ hai để xem thay đổi.
 
-Bản Flutter mặc định sử dụng `https://dngo-vku-api.onrender.com/api`. Người mua và người bán đăng nhập bằng email Firebase trên điện thoại hoặc web. Backend Render Free dùng bộ dữ liệu Firestore hiện tại của DNGO. Khi backend vừa thức dậy, yêu cầu đầu tiên có thể cần thử lại. Các tài khoản mẫu dành cho chế độ chạy cục bộ.
+Bản Flutter mặc định sử dụng `https://dngo-vku-api.onrender.com/api`. Cả bốn vai trò đăng nhập bằng email Firebase trên điện thoại hoặc web. Backend Render Free dùng bộ dữ liệu Firestore hiện tại của DNGO. Khi backend vừa thức dậy, yêu cầu đầu tiên có thể cần thử lại. Các tài khoản mẫu dành cho chế độ chạy cục bộ.
 
 Cho các thiết bị kết nối đến **một backend DNGO**. Đặt `BASE_URL` khi chạy hoặc build Flutter thành địa chỉ API mà các thiết bị truy cập được, có đuôi `/api`. Địa chỉ `localhost` và `127.0.0.1` luôn trỏ về thiết bị đang mở ứng dụng.
 
 Kiểm tra đường dẫn `/health` của backend từ thiết bị thứ hai. Khi dùng Firebase, cả `storage` và `auth` phải có giá trị `firebase`. Đăng nhập cùng tài khoản email trên hai thiết bị rồi mở lại giỏ hàng hoặc đơn hàng để tải dữ liệu mới. Mỗi tài khoản người mua có giỏ và lịch sử đơn riêng. Lịch sử tìm kiếm được lưu trên từng thiết bị.
+
+### Tài khoản quản lý chợ và shipper
+
+Người quản trị cấp quyền cho tài khoản DNGO đã đăng ký. Xác nhận UID của người nhận trong Firebase Authentication rồi mở tài liệu `dngo_users/<UID>` trong Firestore. Đặt cả `role` và `vai_tro` thành `shipper` cho người giao hàng. Đối với quản lý Chợ Bến Thành, đặt hai trường thành `quan_ly_cho` và thêm trường chuỗi `ma_cho` bằng `C01`. Người dùng đăng nhập lại để ứng dụng mở đúng giao diện.
+
+Quản lý cùng chợ dùng chung danh sách tiểu thương, sơ đồ, trạng thái gian hàng, nhật ký và biên lai thu thuế. Shipper dùng cùng tài khoản trên hai thiết bị sẽ thấy cùng chợ đã chọn, đơn đã nhận, tiến độ lấy hàng và các lần ghi nhận nộp COD. Khi người bán xác nhận đơn, các shipper tại chợ có thể thấy đơn còn trống. Sau khi một người nhận, chỉ tài khoản đó có thể cập nhật giao hàng và COD. Mở lại màn hình hoặc làm mới để lấy dữ liệu vừa lưu.
 
 ## Kiến trúc
 

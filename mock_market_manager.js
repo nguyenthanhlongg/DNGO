@@ -44,7 +44,7 @@ function createMarketManager({ market, stalls, sellers, orders, users, sendJson,
     method: 'Tiền mặt', note: '', time: new Date().toISOString(),
     collector: users.admin.ten_nguoi_dung, market_name: market.ten_cho,
   };
-  receipts.push(initialReceipt);
+  if (process.env.DNGO_AUTH !== 'firebase') receipts.push(initialReceipt);
 
   const open = stall => stall.tinh_trang === 'dang_mo_cua';
   const stallWithOwner = stall => {
@@ -55,18 +55,18 @@ function createMarketManager({ market, stalls, sellers, orders, users, sendJson,
       ...(owner ? { nguoi_dung: { ...owner, ma_nguoi_dung: owner.ma_nguoi_ban, sdt: owner.so_dien_thoai } } : {}),
     };
   };
-  const dashboard = () => {
+  const dashboard = manager => {
     const month = monthNow();
     const paid = receipts.filter(item => item.month === month);
     return {
       ...market,
-      manager_name: users.admin.ten_nguoi_dung,
+      manager_name: manager.ten_nguoi_dung,
       open_count: stalls.filter(open).length,
       order_count: orders.filter(item => {
         const date = new Date(item.ngay_tao?.replace(' ', 'T') + (item.ngay_tao?.includes('T') ? '' : 'Z'));
         return !Number.isNaN(date.valueOf()) && localDate(date) === localDate(new Date());
       }).length,
-      seller_count: sellers.length,
+      seller_count: stalls.length,
       stall_count: stalls.length,
       pending_count: stalls.length - paid.length,
       tax_total: paid.reduce((sum, item) => sum + item.amount, 0),
@@ -75,13 +75,15 @@ function createMarketManager({ market, stalls, sellers, orders, users, sendJson,
     };
   };
 
-  function handle(req, res, pathname, query, body) {
+  async function handle(req, res, pathname, query, body, auth) {
     const prefix = '/api/market-manager';
     if (!pathname.startsWith(prefix + '/')) return false;
     const endpoint = pathname.slice(prefix.length);
     const ok = data => sendJson(res, 200, { success: true, data });
     const error = (status, message) => sendJson(res, status, { success: false, message });
-    if (!currentSession(req) || currentSession(req).revoked) {
+    const cloud = req.firebaseProfile;
+    const manager = cloud || users.admin;
+    if (cloud ? cloud.role !== 'quan_ly_cho' || cloud.ma_cho !== market.ma_cho : !currentSession(req) || currentSession(req).revoked) {
       return error(401, 'Vui lòng đăng nhập lại bằng tài khoản quản lý chợ.');
     }
     const method = req.method;
@@ -97,7 +99,7 @@ function createMarketManager({ market, stalls, sellers, orders, users, sendJson,
       } else {
         if (!['dang_mo_cua', 'tam_nghi'].includes(body.status)) return error(400, 'Trạng thái không hợp lệ.');
         setStallStatus(stall, body.status);
-        journal.unshift({ stall: stallWithOwner(stall), note: clean('note'), time: new Date().toISOString() });
+        journal.unshift({ id: randomUUID(), stall: stallWithOwner(stall), note: clean('note'), time: new Date().toISOString() });
       }
       return ok(stallWithOwner(stall));
     }
@@ -108,7 +110,7 @@ function createMarketManager({ market, stalls, sellers, orders, users, sendJson,
       return ok(grid);
     }
     if (endpoint === '/market' && method === 'GET') {
-      return ok({ ...dashboard(), grid_rows: grid.rows, grid_columns: grid.columns,
+      return ok({ ...dashboard(manager), grid_rows: grid.rows, grid_columns: grid.columns,
         grid_cell_width: grid.cell_width, grid_cell_height: grid.cell_height });
     }
     if (endpoint === '/map' && method === 'GET') {
@@ -116,7 +118,11 @@ function createMarketManager({ market, stalls, sellers, orders, users, sendJson,
         stores: stalls.map(stallWithOwner), journal });
     }
     if (['/sellers', '/users'].includes(endpoint) && method === 'GET') {
-      const list = sellers.map(seller => {
+      const list = stalls.map(entry => {
+        const seller = sellers.find(item => item.ma_gian_hang === entry.ma_gian_hang) || {
+          ma_nguoi_ban: entry.ma_gian_hang.replace(/^GH-/, ''), ma_gian_hang: entry.ma_gian_hang,
+          ten_nguoi_dung: entry.ten_gian_hang, so_dien_thoai: entry.so_dien_thoai || '',
+        };
         const stall = stalls.find(item => item.ma_gian_hang === seller.ma_gian_hang);
         return { ...seller, ma_nguoi_dung: seller.ma_nguoi_ban, sdt: seller.so_dien_thoai,
           dia_chi: stall?.dia_chi, tinh_trang: stall ? !open(stall) : true,
@@ -170,13 +176,13 @@ function createMarketManager({ market, stalls, sellers, orders, users, sendJson,
       }
       const receipt = {
         id: 'HD-' + randomUUID().slice(0, 8).toUpperCase(), month, amount, stall: stallWithOwner(stall),
-        method: payment, note: clean('note'), time: new Date().toISOString(), collector: users.admin.ten_nguoi_dung, market_name: market.ten_cho,
+        method: payment, note: clean('note'), time: new Date().toISOString(), collector: manager.ten_nguoi_dung, market_name: market.ten_cho,
       };
       receipts.unshift(receipt);
       return sendJson(res, 201, { success: true, data: receipt });
     }
     if (endpoint === '/taxes/history' && method === 'GET') return ok(receipts);
-    if (endpoint === '/profile' && method === 'GET') return ok(users.admin);
+    if (endpoint === '/profile' && method === 'GET') return ok(manager);
     if (endpoint === '/profile' && method === 'PUT') {
       const name = clean('name');
       const phone = clean('phone');
@@ -184,8 +190,11 @@ function createMarketManager({ market, stalls, sellers, orders, users, sendJson,
       if (!name || !/^\+?\d{8,15}$/.test(phone) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return error(400, 'Vui lòng nhập tên, số điện thoại và email hợp lệ.');
       }
-      Object.assign(users.admin, { ten_nguoi_dung: name, user_name: name, sdt: phone, phone, email });
-      return ok(users.admin);
+      if (cloud && email !== cloud.email) return error(400, 'Vui lòng giữ email đăng nhập Firebase hiện tại.');
+      const fields = { ten_nguoi_dung: name, user_name: name, sdt: phone, phone, email };
+      if (cloud) return ok(await auth.updateProfile(cloud, fields));
+      Object.assign(manager, fields);
+      return ok(manager);
     }
     if (endpoint === '/password' && method === 'PUT') {
       const value = body.new_password;
@@ -215,7 +224,21 @@ function createMarketManager({ market, stalls, sellers, orders, users, sendJson,
     return error(404, 'Không tìm thấy chức năng.');
   }
 
-  return { handle, newSession, validPassword, isAdmin, currentSession };
+  function commerceSnapshot() {
+    return { grid, journal, receipts, sellers, stalls };
+  }
+
+  function restoreCommerce(data) {
+    if (!data) return;
+    Object.assign(grid, data.grid);
+    for (const [target, saved] of [[journal, data.journal], [receipts, data.receipts],
+      [sellers, data.sellers], [stalls, data.stalls]]) {
+      if (Array.isArray(saved)) target.splice(0, target.length, ...saved);
+    }
+    for (const stall of stalls) setStallStatus(stall, stall.tinh_trang);
+  }
+
+  return { commerceSnapshot, restoreCommerce, handle, newSession, validPassword, isAdmin, currentSession };
 }
 
 module.exports = { createMarketManager };

@@ -446,3 +446,71 @@ test('Firebase email accounts retain their profiles and keep carts, orders and s
   const profileUrl = `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/${process.env.FIREBASE_PROJECT_ID || 'demo-dngo'}/databases/(default)/documents/dngo_users/${buyer.data.user_id}`;
   assert.equal((await fetch(profileUrl, { headers: { Authorization: 'Bearer ' + buyer.token } })).status, 403);
 });
+
+test('Market ledger, driver assignments and COD sync across two Firebase backend instances', {
+  skip: !(process.env.FIREBASE_AUTH_EMULATOR_HOST && process.env.FIRESTORE_EMULATOR_HOST),
+}, async t => {
+  const projectId = process.env.FIREBASE_PROJECT_ID || 'demo-dngo';
+  const environment = { DNGO_AUTH: 'firebase', DNGO_ENABLE_DEMO_AUTH: '1', DNGO_STORAGE: 'firebase',
+    FIREBASE_PROJECT_ID: projectId, DNGO_FIREBASE_STATE_ID: 'roles-' + randomUUID() };
+  const first = await fixture(t, environment);
+  const second = await fixture(t, environment);
+  const { initializeApp, deleteApp } = require('firebase-admin/app');
+  const { getFirestore } = require('firebase-admin/firestore');
+  const app = initializeApp({ projectId }, 'roles-' + randomUUID());
+  t.after(() => deleteApp(app));
+  const db = getFirestore(app);
+  async function provision(role) {
+    const account = { username: randomUUID() + '@example.com', password: randomUUID(), ten_nguoi_dung: role };
+    const { data, token } = await first.request('/api/auth/register', { method: 'POST', body: account, status: 201 });
+    await first.request('/api/market-manager/market', { token, status: 403 });
+    await first.request('/api/shipper/workspace', { token, status: 403 });
+    await db.collection('dngo_users').doc(data.user_id).update({ role, vai_tro: role, ma_cho: 'C01' });
+    const login = async api => (await api.request('/api/auth/login', { method: 'POST', body: account })).token;
+    return [await login(first), await login(second)];
+  }
+  const [manager, managerTwo] = await provision('quan_ly_cho');
+  const [driver, driverTwo] = await provision('shipper');
+  const [other] = await provision('shipper');
+  await first.request('/api/market-manager/market', { token: driver, status: 403 });
+  await first.request('/api/shipper/workspace', { token: manager, status: 403 });
+  const merchant = (await first.request('/api/market-manager/sellers', {
+    token: manager, method: 'POST', status: 201, body: { ten_nguoi_dung: 'Chủ sạp', sdt: '0901234567',
+      dia_chi: 'Chợ Bến Thành', stall_code: 'T-01' },
+  })).data;
+  await first.request('/api/market-manager/stalls/' + merchant.id, { token: manager, method: 'PUT',
+    body: { status: 'tam_nghi', note: 'Nghỉ hôm nay' } });
+  const map = (await second.request('/api/market-manager/map', { token: managerTwo })).data;
+  assert.equal(map.stores.find(s => s.id === merchant.id).tinh_trang, 'tam_nghi');
+  assert.equal(map.journal[0].note, 'Nghỉ hôm nay');
+  const tax = { stall_id: merchant.id, month: '2026-12', amount: 500000, method: 'Tiền mặt' };
+  const receipt = (await second.request('/api/market-manager/taxes', { method: 'POST', token: managerTwo,
+    body: tax, status: 201 })).data;
+  assert.equal((await first.request('/api/market-manager/taxes/history', { token: manager })).data[0].id, receipt.id);
+  await first.request('/api/market-manager/taxes', { method: 'POST', token: manager, body: tax, status: 409 });
+  for (const token of [driver, other]) await first.request('/api/shipper/market', {
+    method: 'PUT', token, body: { id: 'C01' },
+  });
+  const workspace = async token => (await second.request('/api/shipper/workspace', { token })).data;
+  assert.equal((await workspace(driverTwo)).stalls.find(s => s.id === merchant.id).open, false);
+  await first.add();
+  const id = await first.place();
+  await first.request('/api/seller/orders/' + id + '/confirm', { token: first.seller, method: 'POST' });
+  const action = (api, token, step, body, status = 200) => api.request('/api/shipper/orders/' + id + '/' + step,
+    { method: 'POST', token, status, body });
+  await action(first, driver, 'accept');
+  await action(second, other, 'accept', {}, 409);
+  assert.ok(!(await workspace(other)).assigned.some(job => job.id === id));
+  await action(second, other, 'report', { note: 'Test' }, 409);
+  await action(second, driverTwo, 'pickup', { group_id: 'GH01', checked: true });
+  await action(first, driver, 'start');
+  await action(second, driverTwo, 'deliver', { collect_cash: true });
+  const settlement = { orders: [id], method: 'Tiền mặt' };
+  await first.request('/api/shipper/settlements', { method: 'POST', token: other, body: settlement, status: 409 });
+  await first.request('/api/shipper/settlements', { method: 'POST', token: driver, body: settlement, status: 201 });
+  await second.stop();
+  await second.start();
+  assert.equal((await workspace(driverTwo)).assigned.find(job => job.id === id).settled, true);
+  assert.equal((await workspace(other)).settlements.length, 0);
+  assert.equal((await first.detail(id)).tinh_trang_don_hang, 'da_giao');
+});
