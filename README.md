@@ -20,6 +20,8 @@ Dùng mật khẩu demo `demo123` với các tài khoản `nguoimua`, `nguoiban`
 
 ## Dùng chung dữ liệu trên nhiều thiết bị
 
+Mở [DNGO trên web](https://dngo-vku-261210.web.app) trên hai thiết bị và đăng nhập bằng cùng email. Khi bạn thêm một nguyên liệu vào giỏ trên thiết bị thứ nhất, mở lại hoặc làm mới giỏ trên thiết bị thứ hai để xem thay đổi.
+
 Bản Flutter mặc định sử dụng `https://dngo-vku-api.onrender.com/api`. Người mua và người bán đăng nhập bằng email Firebase trên điện thoại hoặc web. Backend Render Free dùng bộ dữ liệu Firestore hiện tại của DNGO. Khi backend vừa thức dậy, yêu cầu đầu tiên có thể cần thử lại. Các tài khoản mẫu dành cho chế độ chạy cục bộ.
 
 Cho các thiết bị kết nối đến **một backend DNGO**. Đặt `BASE_URL` khi chạy hoặc build Flutter thành địa chỉ API mà các thiết bị truy cập được, có đuôi `/api`. Địa chỉ `localhost` và `127.0.0.1` luôn trỏ về thiết bị đang mở ứng dụng.
